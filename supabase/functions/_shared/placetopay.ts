@@ -90,7 +90,22 @@ export interface CreateSessionInput {
 	buyer?: Record<string, unknown>;
 	/** Productos (se muestran en la página de pago si Placetopay los muestra). */
 	items?: Array<{ sku: string; name: string; category: 'physical'; qty: number; price: number }>;
+	/** IVA desglosado (Getnet lo necesita para aplicar el descuento de la Ley 19.210). */
+	taxes?: Array<{ kind: 'valueAddedTax'; amount: number; base: number }>;
+	/** Beneficios de ley (ej. FEDERAL_GOVERNMENT 19210 = Inclusión Financiera). */
+	modifiers?: Array<{ type: string; code: number; additional?: Record<string, unknown> }>;
 }
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** IVA incluido en un total (tasa básica 22 % en todo, igual que la factura de Fixed). */
+export const ptpVatOf = (total: number, rate = 0.22) => {
+	const base = r2(total / (1 + rate));
+	return { kind: 'valueAddedTax' as const, amount: r2(total - base), base };
+};
+
+/** Ley 19.210 (Inclusión Financiera): Getnet aplica la reducción de IVA que corresponda a la tarjeta. */
+export const ptpLey19210 = (invoice: string) => ({ type: 'FEDERAL_GOVERNMENT', code: 19210, additional: { invoice } });
 
 /**
  * REGLA GENERAL: todo texto libre que se le manda a Getnet pasa por acá.
@@ -129,7 +144,12 @@ export async function ptpCreateSession(i: CreateSessionInput): Promise<{ request
 		payment: {
 			reference: i.reference,
 			description: ptpText(i.description, 250) || `Pedido ${i.reference} - RF Store`,
-			amount: { currency: i.currency, total: i.total },
+			amount: {
+				currency: i.currency,
+				total: i.total,
+				...(i.taxes && i.taxes.length ? { taxes: i.taxes } : {}),
+			},
+			...(i.modifiers && i.modifiers.length ? { modifiers: i.modifiers } : {}),
 			allowPartial: false,
 			...(items && items.length ? { items } : {}),
 		},
@@ -221,7 +241,15 @@ export async function syncSession(supabase: any, requestId: number): Promise<Syn
 	const from = approved?.amount?.from ?? null;
 	const paidCurrency = from?.currency ?? null;
 	const paidAmount = from?.total != null ? Number(from.total) : null;
-	const mismatch = !!approved && (paidCurrency !== row.currency || paidAmount === null || Math.abs(paidAmount - Number(row.amount)) > 0.01);
+	// Con la Ley 19.210 Getnet descuenta IVA y cobra MENOS que lo pedido: vale si
+	// lo cobrado + el descuento informado da el total (o cobró el total justo).
+	const discountAmount = approved?.discount?.amount != null ? Number(approved.discount.amount) : 0;
+	const requested = Number(row.amount);
+	const amountOk = paidAmount !== null && (
+		Math.abs(paidAmount - requested) <= 0.01 ||
+		(discountAmount > 0 && discountAmount < requested * 0.2 && Math.abs(paidAmount + discountAmount - requested) <= 1)
+	);
+	const mismatch = !!approved && (paidCurrency !== row.currency || !amountOk);
 
 	await supabase.from('placetopay_sessions').update({
 		status: st,

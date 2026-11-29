@@ -15,7 +15,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { corsHeaders } from '../_shared/cors.ts';
-import { ptpConfigured, ptpCreateSession, isoNoMs, PtpError, alertAdmin, ptpText } from '../_shared/placetopay.ts';
+import { ptpConfigured, ptpCreateSession, isoNoMs, PtpError, alertAdmin, ptpText, ptpVatOf, ptpLey19210 } from '../_shared/placetopay.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -181,6 +181,10 @@ Deno.serve(async req => {
 			userAgent: ua,
 			buyer: Object.keys(buyer).length ? buyer : undefined,
 			items,
+			// IVA desglosado + Ley 19.210: sin esto Getnet no puede aplicar el
+			// descuento de IVA a las tarjetas de débito/crédito que corresponda.
+			taxes: [ptpVatOf(totalUyu)],
+			modifiers: [ptpLey19210(String(orderId))],
 		};
 		let session;
 		try {

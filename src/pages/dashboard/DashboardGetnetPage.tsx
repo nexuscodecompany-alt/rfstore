@@ -209,6 +209,7 @@ interface SessionRow {
 	currency: string | null;
 	amount: number | null;
 	paid_amount: number | null;
+	raw?: any;
 	refunded: boolean | null;
 	refund_status: string | null;
 	process_url: string | null;
@@ -590,6 +591,22 @@ export const DashboardGetnetPage = () => {
 											</td>
 											<td className='whitespace-nowrap px-2 py-2 text-right font-semibold text-ink-900'>
 												{r.currency} {Number(r.paid_amount ?? r.amount ?? 0).toLocaleString('es-UY')}
+												{(() => {
+													// IVA que mandamos y descuento de ley que aplicó Getnet (vienen en la consulta guardada).
+													const tax = r.raw?.request?.payment?.amount?.taxes?.[0];
+													const pays: any[] = Array.isArray(r.raw?.payment) ? r.raw.payment : [];
+													const disc = pays.find(p => p?.discount)?.discount;
+													const mod = r.raw?.request?.payment?.modifiers?.[0];
+													const fmt = (n: unknown) => Number(n ?? 0).toLocaleString('es-UY', { maximumFractionDigits: 2 });
+													return (
+														<div className='mt-1 space-y-0.5 text-right text-[11px] font-normal text-ink-500'>
+															{tax && <div>IVA {fmt(tax.amount)} · base {fmt(tax.base)}</div>}
+															{mod && <div>Ley {mod.code}{disc ? '' : ' (sin descuento)'}</div>}
+															{disc && <div className='font-semibold text-emerald-700'>Descuento {disc.code ?? ''}: −{fmt(disc.amount)}</div>}
+															{Number(r.paid_amount) > 0 && Number(r.amount) !== Number(r.paid_amount) && <div>Pedido {fmt(r.amount)}</div>}
+														</div>
+													);
+												})()}
 											</td>
 											<td className='px-2 py-2 text-ink-700'>
 												{o?.status ?? '—'}

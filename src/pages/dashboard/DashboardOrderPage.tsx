@@ -199,7 +199,9 @@ export const DashboardOrderPage = () => {
 		(s, i) => s + costWithIva(i.cost ?? 0) * i.quantity,
 		0
 	);
-	const margin = itemsRevenue - totalCost;
+	// El cupón se lo descontamos al cliente: sale de nuestra ganancia.
+	const discount = order.discountUsd ?? 0;
+	const margin = itemsRevenue - discount - totalCost;
 	const marginPct = totalCost > 0 ? (margin / totalCost) * 100 : null;
 	// Inputs de costos ML están en moneda nativa; pasamos a USD para la ganancia real.
 	const mlCostsTotalUsd = (commission + shipping + other) / fx;
@@ -411,11 +413,17 @@ export const DashboardOrderPage = () => {
 						<div className='space-y-2.5 text-sm text-ink-600'>
 							<div className='flex justify-between'>
 								<span>Subtotal</span>
-								<span>{formatPriceCurrency(displayTotal, cur)}</span>
+								<span>{discount > 0 || order.shippingCostUsd > 0 ? money(itemsRevenue) : formatPriceCurrency(displayTotal, cur)}</span>
 							</div>
+							{discount > 0 && (
+								<div className='flex justify-between text-emerald-700'>
+									<span>Cupón{order.couponCode ? ` ${order.couponCode}` : ''}</span>
+									<span>−{money(discount)}</span>
+								</div>
+							)}
 							<div className='flex justify-between'>
 								<span>Envío</span>
-								<span>{money(0)}</span>
+								<span>{money(order.shippingCostUsd ?? 0)}</span>
 							</div>
 							<div className='mt-2 flex justify-between border-t border-ink-100 pt-3 text-base font-bold text-ink-900'>
 								<span>Total</span>

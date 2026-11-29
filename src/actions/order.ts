@@ -225,6 +225,7 @@ export const getOrderByIdAdmin = async (id: number) => {
 				ml_currency, fx_rate, total_original,
 				ml_commission_usd, ml_shipping_cost_usd, ml_other_costs_usd,
 				shipping_zone, shipping_barrio, shipping_department, shipping_cost_usd,
+				discount_usd, coupon_code,
 				addresses:addresses(*),
 				order_items:order_items(quantity, price, cost_usd, is_extra, extra_source, variants(color_name, storage, products(name, images, slug, external_code))),
 				customers:customers(full_name, email, phone)
@@ -345,6 +346,9 @@ export const getOrderByIdAdmin = async (id: number) => {
 		shippingDepartment:
 			(order as { shipping_department?: string | null }).shipping_department ?? null,
 		shippingCostUsd: Number((order as { shipping_cost_usd?: number | null }).shipping_cost_usd ?? 0),
+		// Cupón: lo que se le descontó al cliente (USD). Resta de la ganancia.
+		discountUsd: Number((order as { discount_usd?: number | null }).discount_usd ?? 0) || 0,
+		couponCode: (order as { coupon_code?: string | null }).coupon_code ?? null,
 		status: order.status,
 		created_at: order.created_at,
 		address: addr
