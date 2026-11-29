@@ -35,12 +35,14 @@ export interface DashboardOverview {
 	uyu_commission: number; // comisiones en pesos
 	uyu_shipping: number; // envíos en pesos
 	uyu_other: number; // otros costos en pesos
+	uyu_discount?: number; // cupones descontados (ya restados de uyu_revenue)
 	usd_orders: number;
 	usd_revenue: number; // venta en dólares
 	usd_cost: number; // costo CDR en dólares
 	usd_commission: number;
 	usd_shipping: number;
 	usd_other: number;
+	usd_discount?: number; // cupones descontados (ya restados de usd_revenue)
 	// Corte por forma de pago (ingreso en USD interno)
 	payment_breakdown: PaymentBreakdownItem[];
 	orders_total: number;

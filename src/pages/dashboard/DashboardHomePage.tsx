@@ -142,6 +142,7 @@ const NetProfitCard = ({
 	commission,
 	shipping,
 	other,
+	discount = 0,
 }: {
 	label: string;
 	currency: 'UYU' | 'USD';
@@ -151,6 +152,9 @@ const NetProfitCard = ({
 	commission: number;
 	shipping: number;
 	other: number;
+	// Cupones: ya vienen restados de `revenue` (es lo que pagó el cliente);
+	// se muestran aparte para que se vea que cuentan.
+	discount?: number;
 }) => {
 	const gross = revenue - cost;
 	const net = gross - commission - shipping - other;
@@ -187,7 +191,13 @@ const NetProfitCard = ({
 				{revenue > 0 ? ` (${netPct.toFixed(1)}% sobre venta)` : ''}
 			</p>
 			<div className='mt-4 space-y-1 border-t border-emerald-100 pt-3 text-xs'>
-				<Line label='Vendido' value={revenue} />
+				{discount > 0 && (
+					<>
+						<Line label='Vendido a precio de lista' value={revenue + discount} />
+						<Line label='Cupones de descuento' value={discount} minus />
+					</>
+				)}
+				<Line label={discount > 0 ? 'Cobrado (con cupones)' : 'Vendido'} value={revenue} />
 				<Line label='Costo CDR (con IVA 22%)' value={cost} minus />
 				<div className='flex justify-between text-ink-400'>
 					<span>= Ganancia bruta (antes de comisión y envío)</span>
@@ -581,7 +591,7 @@ export const DashboardHomePage = () => {
 								Ventas y ganancia
 							</h2>
 							<p className='text-xs text-ink-500'>
-								Neta real = venta − costo − comisiones − envíos − otros.
+								Neta real = venta − cupones − costo − comisiones − envíos − otros.
 							</p>
 						</div>
 
@@ -599,6 +609,7 @@ export const DashboardHomePage = () => {
 								commission={o.uyu_commission}
 								shipping={o.uyu_shipping}
 								other={o.uyu_other}
+								discount={o.uyu_discount ?? 0}
 							/>
 							<NetProfitCard
 								label='En dólares (USD)'
@@ -609,6 +620,7 @@ export const DashboardHomePage = () => {
 								commission={o.usd_commission}
 								shipping={o.usd_shipping}
 								other={o.usd_other}
+								discount={o.usd_discount ?? 0}
 							/>
 						</div>
 					</section>
