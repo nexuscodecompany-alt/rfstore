@@ -24,7 +24,7 @@ const SITE_URL = (Deno.env.get('SITE_URL') ?? 'https://www.rfstore.uy').replace(
 // A dónde puede volver el cliente después de pagar. localhost sólo sirve para
 // probar desde la compu del desarrollador (con el interruptor en 'admins').
 const RETURN_ORIGINS = new Set([SITE_URL, 'https://rfstore.uy', 'https://www.rfstore.uy', 'http://localhost:5173']);
-const SESSION_MINUTES = 60;
+const SESSION_MINUTES = 30; // pedido de Getnet en la homologación (30/11/2026)
 
 const admin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false, autoRefreshToken: false } });
 
@@ -85,7 +85,7 @@ Deno.serve(async req => {
 		// --- La orden: tiene que ser de este cliente, de Placetopay y estar sin pagar ---
 		const { data: order } = await admin
 			.from('orders')
-			.select('id, status, payment_method, payment_status, total_amount, total_original, fx_rate, customer_id, customers(user_id, full_name, email, phone)')
+			.select('id, status, payment_method, payment_status, total_amount, total_original, fx_rate, shipping_cost_usd, discount_usd, customer_id, customers(user_id, full_name, email, phone)')
 			.eq('id', orderId)
 			.maybeSingle();
 		const cust: any = Array.isArray(order?.customers) ? order?.customers[0] : order?.customers;
@@ -160,7 +160,7 @@ Deno.serve(async req => {
 			};
 		});
 		const description = buildDescription(prods.map(p => (p.qty > 1 ? `${p.name} (x${p.qty})` : p.name)), orderId);
-		const items = fx > 0
+		const prodItems = fx > 0
 			? prods.map(p => ({
 				sku: p.sku || 'item',
 				name: cleanName(p.name).slice(0, 120),
@@ -169,6 +169,19 @@ Deno.serve(async req => {
 				price: Math.round(p.priceUsd * fx * p.qty), // costo total del artículo, en pesos
 			}))
 			: undefined;
+		// El envío va como un renglón más: sin él, el detalle de Getnet mostraba
+		// sólo los productos y no cuadraba con el total cobrado. Sin cupón se usa
+		// la diferencia exacta (total − productos) para que sume justo al peso.
+		const shippingUsd = Number(order.shipping_cost_usd) || 0;
+		const discountUsd = Number(order.discount_usd) || 0;
+		let items = prodItems;
+		if (prodItems && shippingUsd > 0) {
+			const prodSum = prodItems.reduce((s, i) => s + i.price, 0);
+			const shippingUyu = discountUsd > 0 ? Math.round(shippingUsd * fx) : totalUyu - prodSum;
+			if (shippingUyu > 0) {
+				items = [...prodItems, { sku: 'envio', name: 'Envio', category: 'physical' as const, qty: 1, price: shippingUyu }];
+			}
+		}
 
 		const sessionInput = {
 			reference: `RF-${orderId}`,

@@ -184,7 +184,7 @@ const FAQ: [string, string][] = [
 	['Autenticación', 'tranKey = Base64(SHA-256(nonce + seed + secretKey)), seed ISO 8601, nonce Base64, Content-Type application/json, TLS 1.2.'],
 	['Moneda y monto', 'UYU. Precio de la tienda en USD convertido al dólar BROU venta congelado en la orden (igual que MercadoPago).'],
 	['Referencia', 'RF-<número de pedido>. Descripción = los productos (máx. 250). Se mandan los ítems y los datos del comprador.'],
-	['Expiración', 'Sesión de 60 minutos. Mientras la sesión sigue PENDING la orden no se vence ni libera stock.'],
+	['Expiración', 'Sesión de 30 minutos. Mientras la sesión sigue PENDING la orden no se vence ni libera stock.'],
 	['returnUrl / cancelUrl', 'Ambas a /checkout/<pedido>/thank-you?pago=tarjeta. Al volver SIEMPRE consultamos la sesión (getRequestInformation), no confiamos en la redirección.'],
 	['Notificación (webhook)', '…/functions/v1/placetopay-webhook. Valida la firma SHA-256 (requestId + status + date + secretKey, prefijo "sha256:"; acepta SHA-1 viejo), responde enseguida y re-consulta la sesión.'],
 	['Si no llega la notificación', 'Conciliación automática cada 10 minutos de las sesiones PENDING (y el botón de esta página).'],

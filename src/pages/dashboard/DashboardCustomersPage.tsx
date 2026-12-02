@@ -19,6 +19,7 @@ import {
 	type CustomerOverview,
 } from '../../actions/customers';
 import { formatMoney, normalizeSearch } from '../../helpers';
+import { formatCI } from '../../helpers/documents';
 import { Loader } from '../../components/shared/Loader';
 
 const PAGE_SIZE = 20;
@@ -91,7 +92,7 @@ export const DashboardCustomersPage = () => {
 		if (q) {
 			rows = rows.filter(c =>
 				normalizeSearch(
-					`${c.full_name ?? ''} ${c.email ?? ''} ${c.phone ?? ''}`
+					`${c.full_name ?? ''} ${c.email ?? ''} ${c.phone ?? ''} ${c.document_ci ?? ''}`
 				).includes(q)
 			);
 		}
@@ -144,12 +145,12 @@ export const DashboardCustomersPage = () => {
 
 	const exportCsv = () => {
 		const head = [
-			'nombre', 'email', 'telefono', 'compras', 'gastado_usd', 'ticket_promedio_usd',
+			'nombre', 'email', 'telefono', 'cedula', 'compras', 'gastado_usd', 'ticket_promedio_usd',
 			'primera_compra', 'ultima_compra', 'abandonos', 'valor_abandonado_usd',
 			'cupones', 'canales', 'zona',
 		];
 		const rows = filtered.map(c => [
-			c.full_name ?? '', c.email ?? '', c.phone ?? '', c.orders_paid,
+			c.full_name ?? '', c.email ?? '', c.phone ?? '', c.document_ci ?? '', c.orders_paid,
 			c.total_spent_usd.toFixed(2), c.avg_ticket_usd.toFixed(2),
 			formatDate(c.first_purchase_at), formatDate(c.last_purchase_at),
 			c.abandoned_count, c.abandoned_value_usd.toFixed(2),
@@ -289,6 +290,9 @@ export const DashboardCustomersPage = () => {
 											<td className='p-3'>
 												<p className='text-xs text-ink-600'>{c.email || '—'}</p>
 												<p className='text-xs text-ink-400'>{c.phone || '—'}</p>
+												{c.document_ci && (
+													<p className='text-xs text-ink-400'>CI {formatCI(c.document_ci)}</p>
+												)}
 											</td>
 											<td className='p-3 text-right font-semibold'>
 												{c.orders_paid}
@@ -453,6 +457,7 @@ export const DashboardCustomersPage = () => {
 								</h2>
 								<p className='text-sm text-ink-500'>
 									{selected.email} {selected.phone ? `· ${selected.phone}` : ''}
+									{selected.document_ci ? ` · CI ${formatCI(selected.document_ci)}` : ''}
 								</p>
 							</div>
 							<button

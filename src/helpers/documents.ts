@@ -11,3 +11,11 @@ export function isValidCI(raw: string): boolean {
 	const sum = body.split('').reduce((acc, c, i) => acc + Number(c) * w[i], 0);
 	return (10 - (sum % 10)) % 10 === Number(d.slice(-1));
 }
+
+/** 39709263 → 3.970.926-3 (si no son 7-8 dígitos, se devuelve tal cual). */
+export function formatCI(raw: string): string {
+	const d = onlyDigits(raw);
+	if (d.length < 7 || d.length > 8) return String(raw ?? '');
+	const body = d.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+	return `${body}-${d.slice(-1)}`;
+}

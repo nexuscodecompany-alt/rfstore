@@ -228,7 +228,7 @@ export const getOrderByIdAdmin = async (id: number) => {
 				discount_usd, coupon_code,
 				addresses:addresses(*),
 				order_items:order_items(quantity, price, cost_usd, is_extra, extra_source, variants(color_name, storage, products(name, images, slug, external_code))),
-				customers:customers(full_name, email, phone)
+				customers:customers(full_name, email, phone, document_ci)
 			`
 		)
 		.eq('id', id)
@@ -367,6 +367,8 @@ export const getOrderByIdAdmin = async (id: number) => {
 			// El teléfono se pide sí o sí en el checkout: es la vía real de contacto
 			// (WhatsApp) cuando hay que coordinar el envío o avisar algo del pedido.
 			phone: (order.customers?.phone as string | null) || '',
+			// Cédula: el checkout la pide en compras grandes (DGI) o el cliente la cargó.
+			document_ci: (order.customers?.document_ci as string | null) || '',
 		},
 	};
 };

@@ -23,6 +23,7 @@ export interface CustomerOverview {
 	coupons_used: number;
 	channels: string;
 	last_zone: string | null;
+	document_ci: string | null;
 }
 
 export const getCustomersOverview = async (): Promise<CustomerOverview[]> => {

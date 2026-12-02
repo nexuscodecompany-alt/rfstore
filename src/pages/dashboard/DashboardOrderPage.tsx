@@ -11,7 +11,9 @@ import {
 	HiOutlinePhone,
 	HiOutlineEnvelope,
 	HiOutlineClipboardDocument,
+	HiOutlineIdentification,
 } from 'react-icons/hi2';
+import { formatCI } from '../../helpers/documents';
 import { FaWhatsapp } from 'react-icons/fa';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useOrderAdmin } from '../../hooks';
@@ -721,6 +723,18 @@ export const DashboardOrderPage = () => {
 									text={order.customer.email}
 									copyValue={order.customer.email}
 								/>
+							)}
+
+							{order.customer.document_ci ? (
+								<ContactRow
+									icon={<HiOutlineIdentification size={15} />}
+									text={`CI ${formatCI(order.customer.document_ci)}`}
+									copyValue={order.customer.document_ci}
+								/>
+							) : (
+								order.channel !== 'ml' && (
+									<p className='text-xs text-ink-400'>Sin cédula registrada</p>
+								)
 							)}
 						</div>
 
