@@ -9,6 +9,8 @@ import { ScrollToTop } from '../components/shared/ScrollToTop';
 import { FloatingCart } from '../components/shared/FloatingCart';
 import { CookieBanner } from '../components/shared/CookieBanner';
 import { useCartTracking } from '../hooks/useCartTracking';
+import { ChristmasSnow } from '../components/shared/ChristmasDecor';
+import { SignupPromoPopup } from '../components/shared/SignupPromoPopup';
 
 export const RootLayout = () => {
 	const { pathname } = useLocation();
@@ -38,6 +40,11 @@ export const RootLayout = () => {
 
 			<FloatingCart />
 			<CookieBanner />
+			{/* "Registrate y tenés X% en tu primera compra" (se configura en /dashboard/cupones). */}
+			<SignupPromoPopup />
+
+			{/* Modo Navidad (se prende/apaga en /dashboard/home). Apagado no renderiza nada. */}
+			<ChristmasSnow />
 		</div>
 	);
 };

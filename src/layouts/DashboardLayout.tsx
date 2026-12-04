@@ -1,4 +1,4 @@
-import { Outlet, useNavigate } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from '../components/dashboard';
 import { useUser } from '../hooks';
 import { useEffect, useState } from 'react';
@@ -10,6 +10,9 @@ import { HiBars3, HiXMark } from 'react-icons/hi2';
 
 export const DashboardLayout = () => {
 	const navigate = useNavigate();
+	const { pathname } = useLocation();
+	// Páginas de tabla ancha que aprovechan toda la pantalla.
+	const isFullWidth = /^\/dashboard\/productos\/?$/.test(pathname);
 
 	const { isLoading, session } = useUser();
 	const [roleLoading, setRoleLoading] = useState(true);
@@ -89,7 +92,13 @@ export const DashboardLayout = () => {
 
 			{/* Contenido */}
 			<main className='lg:pl-[260px]'>
-				<div className='mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-8'>
+				{/* El listado de productos tiene muchas columnas: usa todo el ancho de la
+				    pantalla en vez del tope de 1400px del resto del panel. */}
+				<div
+					className={`mx-auto p-4 sm:p-6 ${
+						isFullWidth ? 'max-w-none lg:px-6 lg:py-8' : 'max-w-[1400px] lg:p-8'
+					}`}
+				>
 					<Outlet />
 				</div>
 			</main>

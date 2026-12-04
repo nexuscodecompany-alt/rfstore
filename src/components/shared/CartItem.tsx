@@ -24,12 +24,20 @@ export interface ICartItem {
 	/**
 	 * Entró como "extra del checkout" (venta cruzada), no porque el cliente lo
 	 * haya buscado. Es dato de atribución: viaja hasta order_items.is_extra para
-	 * poder medir cuánto factura el módulo. NO participa de ningún cálculo de
-	 * plata — el precio y el total los recalcula el servidor igual.
+	 * poder medir cuánto factura el módulo. Si el panel le puso descuento a los
+	 * extras, el servidor lo aplica SÓLO si el producto es de verdad un extra de
+	 * lo que hay en el carrito (rf_cart_lines); el navegador no decide precios.
 	 */
 	isExtra?: boolean;
 	/** Qué regla lo trajo: los del producto o los de la categoría. */
 	extraSource?: 'product' | 'category';
+	/**
+	 * Precio de lista y % de descuento de extra, tal como los calculó el
+	 * servidor (get_cart_prices_v2 / get_checkout_extras). Sólo para mostrar el
+	 * tachado: lo que se cobra lo vuelve a calcular el servidor al crear la orden.
+	 */
+	listPrice?: number;
+	extraDiscountPercent?: number;
 }
 
 interface Props {
@@ -75,9 +83,25 @@ export const CartItem = ({ item }: Props) => {
 			<div className='flex-1 space-y-3'>
 				<div className='flex justify-between'>
 					<p className='font-semibold'>{item.name}</p>
-					<p className='text-sm font-medium text-gray-600 mt-1'>
-						{formatPrice(item.price)}
-					</p>
+					<div className='mt-1 text-right'>
+						{(item.extraDiscountPercent ?? 0) > 0 && item.listPrice ? (
+							<>
+								<p className='text-[11px] text-gray-400 line-through'>
+									{formatPrice(item.listPrice)}
+								</p>
+								<p className='text-sm font-semibold text-emerald-700'>
+									{formatPrice(item.price)}
+								</p>
+								<p className='text-[10px] font-semibold text-emerald-700'>
+									-{item.extraDiscountPercent}% por sumarlo
+								</p>
+							</>
+						) : (
+							<p className='text-sm font-medium text-gray-600'>
+								{formatPrice(item.price)}
+							</p>
+						)}
+					</div>
 				</div>
 
 				<div className='flex gap-4'>

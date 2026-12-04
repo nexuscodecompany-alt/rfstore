@@ -37,6 +37,10 @@ import {
     DashboardMercadoLibrePage,
     DashboardExtrasPage,
     RecoverCartPage,
+    UnsubscribePage,
+    DashboardEmailCampaignsPage,
+    ReviewPage,
+    DashboardReviewsPage,
     LegalPage,
 } from '../pages';
 import { ClientLayout } from '../layouts/ClientLayout';
@@ -75,10 +79,21 @@ export const router = createBrowserRouter([
                 element: <PostDetailPage />,
             },
 
+            // --- Reseña de una compra (link del mail, sin login: valida el token) ---
+            {
+                path: 'resena/:token',
+                element: <ReviewPage />,
+            },
+
             // --- Páginas legales (Términos, Privacidad, etc.) ---
             {
                 path: 'legal/:slug',
                 element: <LegalPage />,
+            },
+            // Link "date de baja" de los mails de campañas (/dashboard/mails).
+            {
+                path: 'baja/:token',
+                element: <UnsubscribePage />,
             },
 
 
@@ -218,6 +233,14 @@ export const router = createBrowserRouter([
             {
                 path: 'clientes',
                 element: <DashboardCustomersPage />,
+            },
+            {
+                path: 'mails',
+                element: <DashboardEmailCampaignsPage />,
+            },
+            {
+                path: 'resenas',
+                element: <DashboardReviewsPage />,
             },
             {
                 path: 'compras',

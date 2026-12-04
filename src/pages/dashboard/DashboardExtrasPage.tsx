@@ -14,6 +14,8 @@ import {
 	deleteExtra,
 	getCategoryExtras,
 	getExtrasCountByCategory,
+	getExtrasDiscountConfig,
+	saveExtrasDiscountConfig,
 	getProductExtras,
 	reorderExtras,
 	updateExtra,
@@ -53,6 +55,8 @@ export const DashboardExtrasPage = () => {
 					para ese producto. No se mezclan.
 				</p>
 			</div>
+
+			<ExtrasDiscountConfig />
 
 			<div className='flex gap-1 border-b border-ink-200'>
 				{(
@@ -311,6 +315,15 @@ const ExtrasEditor = ({
 		onSuccess: refresh,
 		onError: onErr,
 	});
+	const mDiscount = useMutation({
+		mutationFn: ({ id, pct }: { id: string; pct: number | null }) =>
+			updateExtra(id, { discount_percent: pct }),
+		onSuccess: () => {
+			refresh();
+			toast.success('Descuento guardado');
+		},
+		onError: onErr,
+	});
 	const mOrder = useMutation({
 		mutationFn: reorderExtras,
 		onSuccess: refresh,
@@ -377,6 +390,7 @@ const ExtrasEditor = ({
 							onMove={move}
 							onDelete={() => mDel.mutate(e.id)}
 							onNote={note => mNote.mutate({ id: e.id, note })}
+							onDiscount={pct => mDiscount.mutate({ id: e.id, pct })}
 						/>
 					))}
 				</ul>
@@ -462,6 +476,7 @@ const ExtraRow = ({
 	onMove,
 	onDelete,
 	onNote,
+	onDiscount,
 }: {
 	extra: CheckoutExtraRule;
 	index: number;
@@ -470,8 +485,24 @@ const ExtraRow = ({
 	onMove: (index: number, dir: -1 | 1) => void;
 	onDelete: () => void;
 	onNote: (note: string) => void;
+	onDiscount: (pct: number | null) => void;
 }) => {
 	const [note, setNote] = useState(extra.note ?? '');
+	const [pct, setPct] = useState(
+		extra.discount_percent == null ? '' : String(extra.discount_percent)
+	);
+	const savePct = () => {
+		const prev = extra.discount_percent == null ? '' : String(extra.discount_percent);
+		if (pct.trim() === prev) return;
+		if (pct.trim() === '') return onDiscount(null);
+		const n = Number(pct.replace(',', '.'));
+		if (!Number.isFinite(n) || n < 0 || n > 90) {
+			toast.error('El descuento va de 0 a 90%');
+			setPct(prev);
+			return;
+		}
+		onDiscount(n);
+	};
 	const p = extra.product;
 	// Un accesorio inactivo o "por consulta" no se va a ofrecer nunca: se avisa
 	// acá en vez de dejar al admin creyendo que la regla funciona.
@@ -529,6 +560,22 @@ const ExtraRow = ({
 				)}
 			</div>
 
+			<label
+				className='flex shrink-0 items-center gap-1 text-[11px] text-ink-500'
+				title='Descuento propio de este extra. Vacío = usa el descuento general.'
+			>
+				<input
+					value={pct}
+					onChange={e => setPct(e.target.value)}
+					onBlur={savePct}
+					onKeyDown={e => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+					inputMode='decimal'
+					placeholder='gral.'
+					className='w-14 rounded-md border border-ink-200 px-1.5 py-1 text-right text-xs focus:outline-none focus:ring-2 focus:ring-brand-300'
+				/>
+				% off
+			</label>
+
 			<button
 				onClick={onDelete}
 				className='shrink-0 rounded-md p-1.5 text-ink-400 transition-colors hover:bg-rose-50 hover:text-rose-600'
@@ -537,6 +584,64 @@ const ExtraRow = ({
 				<HiOutlineTrash size={16} />
 			</button>
 		</li>
+	);
+};
+
+/** Descuento general de los extras: aplica a todos los que no tienen uno propio. */
+const ExtrasDiscountConfig = () => {
+	const qc = useQueryClient();
+	const { data } = useQuery({
+		queryKey: ['extras-discount-config'],
+		queryFn: getExtrasDiscountConfig,
+	});
+	const [value, setValue] = useState<string | null>(null);
+	const current = value ?? String(data?.discount_percent ?? 0);
+	const m = useMutation({
+		mutationFn: (n: number) => saveExtrasDiscountConfig(n),
+		onSuccess: () => {
+			qc.invalidateQueries({ queryKey: ['extras-discount-config'] });
+			setValue(null);
+			toast.success('Descuento general guardado');
+		},
+		onError: (e: Error) => toast.error(e.message),
+	});
+	const save = () => {
+		const n = Number(current.replace(',', '.'));
+		if (!Number.isFinite(n) || n < 0 || n > 90) {
+			toast.error('El descuento va de 0 a 90%');
+			return;
+		}
+		m.mutate(n);
+	};
+
+	return (
+		<div className='flex flex-wrap items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4'>
+			<div className='min-w-[240px] flex-1'>
+				<p className='text-sm font-semibold text-emerald-900'>Descuento por sumar un extra</p>
+				<p className='text-xs text-emerald-800/80'>
+					Se aplica a todos los extras que no tengan un % propio (la columna
+					&quot;% off&quot; de cada uno). 0 = sin descuento. El cliente lo ve tachado en
+					el checkout y el servidor lo cobra así sólo si lleva el producto al que
+					corresponde el extra, con cualquier medio de pago.
+				</p>
+			</div>
+			<div className='flex items-center gap-2'>
+				<input
+					value={current}
+					onChange={e => setValue(e.target.value)}
+					inputMode='decimal'
+					className='w-20 rounded-lg border border-emerald-300 bg-white px-2 py-1.5 text-right text-sm focus:outline-none focus:ring-2 focus:ring-emerald-300'
+				/>
+				<span className='text-sm text-emerald-900'>%</span>
+				<button
+					onClick={save}
+					disabled={m.isPending || value === null}
+					className='rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-40'
+				>
+					Guardar
+				</button>
+			</div>
+		</div>
 	);
 };
 

@@ -40,9 +40,23 @@ export const ItemsCheckout = () => {
 							<div className='flex justify-between'>
 								<p className='font-semibold'>{item.name}</p>
 								<div className='flex items-start gap-2'>
-									<p className='text-sm font-medium text-gray-600 mt-1'>
-										{formatPrice(item.price)}
-									</p>
+									{(item.extraDiscountPercent ?? 0) > 0 && item.listPrice ? (
+										<div className='mt-1 text-right'>
+											<p className='text-[11px] text-gray-400 line-through'>
+												{formatPrice(item.listPrice)}
+											</p>
+											<p className='text-sm font-semibold text-emerald-700'>
+												{formatPrice(item.price)}
+											</p>
+											<p className='text-[10px] font-semibold text-emerald-700'>
+												-{item.extraDiscountPercent}% por sumarlo
+											</p>
+										</div>
+									) : (
+										<p className='text-sm font-medium text-gray-600 mt-1'>
+											{formatPrice(item.price)}
+										</p>
+									)}
 									<button
 										type='button'
 										onClick={() => removeItem(item.variantId)}

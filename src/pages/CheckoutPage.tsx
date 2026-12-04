@@ -51,18 +51,35 @@ export const CheckoutPage = () => {
 	// cada producto. Al entrar se reemplaza por el que va a cobrar el servidor,
 	// así el total, el envío gratis (desde USD 150) y lo cobrado coinciden.
 	const applyServerPrices = useCartStore(state => state.applyServerPrices);
-	const pricesSynced = useRef(false);
+	// Se recalcula cada vez que cambia QUÉ hay en el carrito (no la cantidad):
+	// sacar el producto principal le quita el descuento a su extra, y sumar un
+	// extra desde el checkout se lo da.
+	const syncedKey = useRef('');
+	const cartKey = cartItems
+		.map(i => `${i.variantId}:${i.isExtra ? 1 : 0}`)
+		.sort()
+		.join('|');
 	useEffect(() => {
-		if (pricesSynced.current || cartItems.length === 0) return;
-		pricesSynced.current = true;
+		if (cartItems.length === 0 || syncedKey.current === cartKey) return;
+		const firstSync = syncedKey.current === '';
+		syncedKey.current = cartKey;
 		const before = cartItems.map(i => ({ id: i.variantId, name: i.name, price: i.price }));
-		getCartPrices(before.map(i => i.id))
+		getCartPrices(
+			cartItems.map(i => ({
+				variantId: i.variantId,
+				quantity: i.quantity,
+				isExtra: i.isExtra === true,
+				extraSource: i.extraSource ?? null,
+			}))
+		)
 			.then(prices => {
 				const changed = before.filter(
 					i => prices[i.id] && prices[i.id].price > 0 && Math.abs(prices[i.id].price - i.price) >= 0.01
 				);
 				applyServerPrices(prices);
-				if (changed.length > 0) {
+				// El aviso sólo al entrar: después los cambios los provoca el
+				// mismo cliente (agrega o saca un extra) y ya los ve en pantalla.
+				if (firstSync && changed.length > 0) {
 					toast(
 						`Actualizamos el precio de ${changed.length === 1 ? changed[0].name : `${changed.length} productos`} de tu carrito.`,
 						{ icon: 'ℹ️' }
@@ -71,7 +88,7 @@ export const CheckoutPage = () => {
 			})
 			// Si falla, se sigue con el precio guardado: el servidor igual cobra el real.
 			.catch(e => console.warn('get_cart_prices:', e));
-	}, [cartItems, applyServerPrices]);
+	}, [cartItems, cartKey, applyServerPrices]);
 
 	if (isLoading) return <Loader />;
 

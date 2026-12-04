@@ -49,9 +49,11 @@ export const CheckoutExtras = ({
 			image: e.image,
 			color: '',
 			storage: '',
-			// Precio calculado por el servidor con rf_sale_price, el mismo de la
-			// tienda. El servidor lo vuelve a calcular al crear la orden.
-			price: e.price_usd,
+			// Precio calculado por el servidor (rf_sale_price y, si el panel le
+			// puso descuento, ya descontado). Se vuelve a calcular al crear la orden.
+			price: e.final_price_usd,
+			listPrice: e.price_usd,
+			extraDiscountPercent: e.discount_percent,
 			quantity: 1,
 			// Un extra siempre se puede pagar online: la RPC ya filtró los que no.
 			source: 'cdr',
@@ -95,8 +97,24 @@ export const CheckoutExtras = ({
 										<p className='truncate text-[11px] text-ink-500'>{e.note}</p>
 									)}
 								</div>
-								<span className='shrink-0 text-sm font-semibold text-ink-900'>
-									{formatPrice(e.price_usd)}
+								<span className='shrink-0 text-right'>
+									{e.discount_percent > 0 && (
+										<span className='block text-[10px] text-ink-400 line-through'>
+											{formatPrice(e.price_usd)}
+										</span>
+									)}
+									<span
+										className={`block text-sm font-semibold ${
+											e.discount_percent > 0 ? 'text-emerald-700' : 'text-ink-900'
+										}`}
+									>
+										{formatPrice(e.final_price_usd)}
+									</span>
+									{e.discount_percent > 0 && (
+										<span className='block text-[10px] font-bold text-emerald-700'>
+											-{e.discount_percent}%
+										</span>
+									)}
 								</span>
 								<button
 									type='button'
@@ -169,9 +187,23 @@ export const CheckoutExtras = ({
 										</p>
 									)
 								)}
-								<p className='mt-0.5 text-[15px] font-bold text-brand-700'>
-									+ {formatPrice(e.price_usd)}
-								</p>
+								{e.discount_percent > 0 ? (
+									<p className='mt-0.5 flex flex-wrap items-baseline gap-x-2'>
+										<span className='text-[15px] font-bold text-emerald-700'>
+											+ {formatPrice(e.final_price_usd)}
+										</span>
+										<span className='text-xs text-ink-400 line-through'>
+											{formatPrice(e.price_usd)}
+										</span>
+										<span className='rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700'>
+											{e.discount_percent}% OFF sumándolo ahora
+										</span>
+									</p>
+								) : (
+									<p className='mt-0.5 text-[15px] font-bold text-brand-700'>
+										+ {formatPrice(e.price_usd)}
+									</p>
+								)}
 							</div>
 
 							<button

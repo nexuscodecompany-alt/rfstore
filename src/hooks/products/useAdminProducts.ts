@@ -15,12 +15,13 @@ export const useAdminProducts = (
 	contentDirtyOnly = false,
 	sortBy: AdminSortField = 'created_at',
 	sortDir: 'asc' | 'desc' = 'desc',
-	withStockOnly = false
+	withStockOnly = false,
+	uneditedOnly = false
 ) => {
 	const { data, isLoading } = useQuery({
-		queryKey: ['admin-products', page, searchTerm, brandId, categoryId, source, activeFilter, newOnly, mlFilter, minReadiness, contentDirtyOnly, sortBy, sortDir, withStockOnly],
+		queryKey: ['admin-products', page, searchTerm, brandId, categoryId, source, activeFilter, newOnly, mlFilter, minReadiness, contentDirtyOnly, sortBy, sortDir, withStockOnly, uneditedOnly],
 		queryFn: () =>
-			getAdminProducts(page, searchTerm, brandId, categoryId, source, activeFilter, newOnly, mlFilter, minReadiness, contentDirtyOnly, sortBy, sortDir, withStockOnly),
+			getAdminProducts(page, searchTerm, brandId, categoryId, source, activeFilter, newOnly, mlFilter, minReadiness, contentDirtyOnly, sortBy, sortDir, withStockOnly, uneditedOnly),
 	});
 
 	return {

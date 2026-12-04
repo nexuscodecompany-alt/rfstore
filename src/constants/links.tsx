@@ -11,6 +11,8 @@ import {
     FaStore,
     FaHouse,
     FaGear,
+    FaStar,
+    FaEnvelope,
 } from 'react-icons/fa6';
 
 export const navbarLinks = [
@@ -102,6 +104,19 @@ export const dashboardLinks: DashboardLink[] = [
         title: 'Clientes',
         href: '/dashboard/clientes',
         icon: <FaUsers size={22} />,
+    },
+    {
+        // Campañas de mail a todos los usuarios registrados.
+        id: 18,
+        title: 'Mails',
+        href: '/dashboard/mails',
+        icon: <FaEnvelope size={22} />,
+    },
+    {
+        id: 17,
+        title: 'Reseñas',
+        href: '/dashboard/resenas',
+        icon: <FaStar size={22} />,
     },
     {
         id: 15,

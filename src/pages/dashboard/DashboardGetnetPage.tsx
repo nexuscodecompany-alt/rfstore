@@ -379,9 +379,10 @@ export const DashboardGetnetPage = () => {
 		<div className='space-y-6'>
 			<div className='flex flex-wrap items-start justify-between gap-3'>
 				<div>
-					<h1 className='text-2xl font-bold text-ink-900'>Getnet · Homologación</h1>
+					<h1 className='text-2xl font-bold text-ink-900'>Getnet · Tarjeta</h1>
 					<p className='text-sm text-ink-500'>
-						Pago con tarjeta por Placetopay. Ambiente de <b>PRUEBAS</b> (uy-uat-checkout.placetopay.com): no se cobra nada real.
+						Pago con tarjeta por Placetopay (Getnet). El ambiente (pruebas o producción) lo
+						definen las credenciales cargadas en Supabase: con las de producción, los cobros son reales.
 					</p>
 				</div>
 				<div className='flex items-center gap-2 rounded-xl border border-ink-200 bg-white p-2 text-sm'>
@@ -408,6 +409,8 @@ export const DashboardGetnetPage = () => {
 					La tarjeta está apagada: para probar poné "Sólo admins".
 				</p>
 			)}
+
+			<InstallmentsNoteEditor />
 
 			{/* Escenarios */}
 			<section className='rounded-2xl border border-ink-200/70 bg-white p-5 shadow-soft'>
@@ -649,6 +652,72 @@ export const DashboardGetnetPage = () => {
 					</div>
 				)}
 			</section>
+		</div>
+	);
+};
+
+/**
+ * Texto de cuotas que se muestra junto a "Tarjeta de crédito o débito" en el
+ * checkout (ej. "Hasta 18 cuotas con Santander"). Las cuotas en sí las habilita
+ * Getnet en la configuración del sitio: no viajan en la sesión de pago.
+ */
+const InstallmentsNoteEditor = () => {
+	const qc = useQueryClient();
+	const { data: saved = '' } = useQuery({
+		queryKey: ['app_setting', 'placetopay_installments_note'],
+		queryFn: async () => {
+			const { data } = await supabase
+				.from('app_settings')
+				.select('value')
+				.eq('key', 'placetopay_installments_note')
+				.maybeSingle();
+			return typeof data?.value === 'string' ? data.value : '';
+		},
+	});
+	const [text, setText] = useState<string | null>(null);
+	const value = text ?? saved;
+	const save = useMutation({
+		mutationFn: async (v: string) => {
+			const { error } = await supabase.from('app_settings').upsert({
+				key: 'placetopay_installments_note',
+				value: v.trim() as never,
+				updated_at: new Date().toISOString(),
+			});
+			if (error) throw new Error(error.message);
+		},
+		onSuccess: () => {
+			setText(null);
+			qc.invalidateQueries({ queryKey: ['app_setting', 'placetopay_installments_note'] });
+			toast.success('Texto de cuotas guardado');
+		},
+		onError: (e: Error) => toast.error(e.message),
+	});
+
+	return (
+		<div className='rounded-xl border border-brand-200 bg-brand-50/50 p-4'>
+			<p className='text-sm font-semibold text-ink-900'>Cuotas con tarjeta</p>
+			<p className='mt-0.5 text-xs text-ink-600'>
+				Las cuotas (por ejemplo hasta 18 con Santander) las habilita <b>Getnet</b> en la
+				configuración de tu sitio: el cliente las elige en la pantalla de pago. Este texto
+				sólo se muestra en el checkout junto a la opción de tarjeta. Vacío = no se muestra nada.
+			</p>
+			<div className='mt-2 flex flex-wrap gap-2'>
+				<input
+					value={value}
+					onChange={e => setText(e.target.value)}
+					maxLength={60}
+					placeholder='Ej: Hasta 18 cuotas con Santander'
+					className='min-w-[260px] flex-1 rounded-lg border border-ink-200 bg-white px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-300'
+				/>
+				<button
+					type='button'
+					onClick={() => save.mutate(value)}
+					disabled={save.isPending || text === null}
+					className='rounded-lg bg-ink-900 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40'
+				>
+					Guardar
+				</button>
+			</div>
 		</div>
 	);
 };

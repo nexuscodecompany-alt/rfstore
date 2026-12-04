@@ -227,7 +227,8 @@ export const getAdminProducts = async (
     contentDirtyOnly = false,
     sortBy: AdminSortField = 'created_at',
     sortDir: 'asc' | 'desc' = 'desc',
-    withStockOnly = false
+    withStockOnly = false,
+    uneditedOnly = false
 ) => {
     const itemsPerPage = 25;
     const from = (page - 1) * itemsPerPage;
@@ -278,6 +279,11 @@ export const getAdminProducts = async (
     else if (activeFilter === 'inactive') query = query.eq('active', false);
 
     if (newOnly) query = query.is('seen_at', null);
+
+    // "Ingresos de CDR sin modificar": productos de CDR que ningún admin editó todavía
+    // (tal cual llegaron del feed). admin_edited_at lo pone un trigger de la base sólo
+    // cuando un ADMIN cambia datos del producto; la sincronización nunca lo toca.
+    if (uneditedOnly) query = query.eq('source', 'cdr').is('admin_edited_at', null);
 
     // "Solo con stock": el orden por antiguedad de stock sirve para encontrar numeros que
     // CDR arrastra sin mover, y eso solo tiene sentido sobre lo que dice tener stock.

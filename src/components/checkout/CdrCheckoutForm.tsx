@@ -14,6 +14,8 @@ import {
 } from '../../actions';
 import { useUser, useUsdUyuRate, useShippingRates, usePlacetopayMode, useRoleUser } from '../../hooks';
 import { validateCoupon, type CouponValidation } from '../../actions/coupons';
+import { getMyWelcomeCoupon, promoMethodsLabel } from '../../actions/signupPromo';
+import { useQuery } from '@tanstack/react-query';
 import { leerCuponRecuperado, guardarCuponRecuperado } from '../../actions/abandonedCart';
 import { getCartAnonId } from '../../hooks/useCartTracking';
 import {
@@ -203,6 +205,30 @@ export const CdrCheckoutForm = () => {
 					email: invoice.email.trim() || form.email.trim() || null,
 			  }
 			: null;
+
+	// Texto de cuotas de la tarjeta por Getnet (las cuotas las habilita Getnet en
+	// su sitio; acá sólo se avisa). Se edita en /dashboard/getnet.
+	const { data: ptpInstallmentsNote = '' } = useQuery({
+		queryKey: ['app_setting', 'placetopay_installments_note'],
+		queryFn: async () => {
+			const { data } = await supabase
+				.from('app_settings')
+				.select('value')
+				.eq('key', 'placetopay_installments_note')
+				.maybeSingle();
+			return typeof data?.value === 'string' ? data.value.trim() : '';
+		},
+		staleTime: 5 * 60_000,
+	});
+
+	// Cupón de bienvenida (promo de registro): se sugiere, no se aplica solo,
+	// porque puede estar atado a un medio de pago.
+	const { data: welcomeCoupon } = useQuery({
+		queryKey: ['welcome-coupon', accountSession?.user?.id],
+		queryFn: getMyWelcomeCoupon,
+		enabled: !!accountSession?.user?.id,
+		staleTime: 60_000,
+	});
 
 	const applyCoupon = async (codeOverride?: string, silent = false) => {
 		const code = (codeOverride ?? couponInput).trim();
@@ -973,6 +999,11 @@ export const CdrCheckoutForm = () => {
 							/>
 							<span className='flex flex-1 flex-wrap items-center gap-x-2 gap-y-1'>
 								<span className='font-medium'>Tarjeta de crédito o débito</span>
+								{ptpInstallmentsNote && (
+									<span className='rounded bg-brand-50 px-1.5 py-0.5 text-[11px] font-semibold text-brand-700'>
+										{ptpInstallmentsNote}
+									</span>
+								)}
 								{ptpMode === 'admins' && (
 									<span className='rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-800'>
 										Sólo admins · prueba
@@ -1210,6 +1241,28 @@ export const CdrCheckoutForm = () => {
 								</button>
 							</div>
 							{couponMsg && <p className='text-xs text-rose-600'>{couponMsg}</p>}
+							{welcomeCoupon && (
+								<div className='mt-1 flex items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-2.5'>
+									<p className='text-xs text-emerald-800'>
+										🎁 Tenés tu cupón de bienvenida <b>{welcomeCoupon.code}</b> ({welcomeCoupon.percent}% OFF
+										{promoMethodsLabel(welcomeCoupon.payment_methods)
+											? ` ${promoMethodsLabel(welcomeCoupon.payment_methods)}`
+											: ''}
+										)
+									</p>
+									<button
+										type='button'
+										onClick={() => {
+											setCouponInput(welcomeCoupon.code);
+											applyCoupon(welcomeCoupon.code);
+										}}
+										disabled={applyingCoupon}
+										className='shrink-0 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50'
+									>
+										Usarlo
+									</button>
+								</div>
+							)}
 						</div>
 					) : (
 						<div className='flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-md p-2.5'>

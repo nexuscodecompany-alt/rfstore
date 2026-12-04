@@ -29,6 +29,7 @@ import {
 	type ProductSource,
 } from '../../actions';
 import { reorderSubcategories } from '../../actions/taxonomy';
+import { ChristmasModeSection } from '../../components/dashboard/ChristmasModeSection';
 import {
 	useHomeConfig,
 	useUpdateHomeConfig,
@@ -1302,6 +1303,9 @@ export const DashboardHomeConfigPage = () => {
 					Ordená, activá y editá las secciones de la página principal.
 				</p>
 			</div>
+
+			{/* Decoración de temporada para toda la tienda */}
+			<ChristmasModeSection />
 
 			{/* Header: barra de categorías destacadas */}
 			<NavFeaturedBlock

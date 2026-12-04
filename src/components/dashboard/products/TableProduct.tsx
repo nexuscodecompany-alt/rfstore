@@ -68,6 +68,9 @@ const tableHeaders: { label: string; sort?: AdminSortField; className?: string }
   // si CDR sigue moviendo el producto. Lo que el admin necesita es cuándo se modificó el
   // stock por última vez. La fecha de alta pasó al tooltip.
   { label: 'Modificado', sort: 'stock_updated' },
+  // Fecha de alta (cuándo entró del feed de CDR o se cargó a mano). Ordenable para ver
+  // "lo último que ingresó"; combinado con el chip "Ingresos de CDR sin modificar".
+  { label: 'Ingreso', sort: 'created_at' },
   { label: '' },
 ];
 
@@ -94,6 +97,8 @@ export const TableProduct = () => {
   const mlFilter = (get('ml') as '' | 'in' | 'out') || '';
   const minReadiness = getNumber('listo') ?? 0;
   const withStockOnly = getBool('constock');
+  // "Ingresos de CDR sin modificar": productos de CDR que ningún admin editó todavía.
+  const uneditedOnly = getBool('sinmod');
   // Ordenamiento SERVER-SIDE: se clickea el encabezado de la columna y ordena todo el
   // catálogo (no sólo la página visible). Primer click = descendente (mayor a menor),
   // segundo click = ascendente.
@@ -171,7 +176,8 @@ export const TableProduct = () => {
     contentDirtyOnly,
     sortBy,
     sortDir,
-    withStockOnly
+    withStockOnly,
+    uneditedOnly
   );
 
   const { mutate, isPending } = useDeleteProduct();
@@ -362,7 +368,7 @@ export const TableProduct = () => {
 
           {/* El orden ahora se maneja clickeando el encabezado de cada columna. */}
 
-          {(brandFilter || categoryFilter || sourceFilter || activeFilter || newOnly || mlFilter || minReadiness > 0 || contentDirtyOnly || withStockOnly || sortBy !== 'stock_updated' || sortDir !== 'desc') && (
+          {(brandFilter || categoryFilter || sourceFilter || activeFilter || newOnly || mlFilter || minReadiness > 0 || contentDirtyOnly || withStockOnly || uneditedOnly || sortBy !== 'stock_updated' || sortDir !== 'desc') && (
             <button
               type="button"
               onClick={() => {
@@ -377,6 +383,7 @@ export const TableProduct = () => {
                   listo: undefined,
                   mlcambios: undefined,
                   constock: undefined,
+                  sinmod: undefined,
                 });
               }}
               className="whitespace-nowrap text-xs font-semibold text-brand-700 hover:text-brand-900"
@@ -418,6 +425,33 @@ export const TableProduct = () => {
                 {newCount}
               </span>
             )}
+          </button>
+
+          {/* Lo último que entró de CDR y nadie tocó todavía. "Sin modificar" = ningún
+              admin cambió datos del producto (nombre, descripción, fotos, categoría,
+              marca, activo, precio/márgenes, candados…). Lo marca la base
+              (products.admin_edited_at); la sincronización de CDR no cuenta. */}
+          <button
+            type="button"
+            onClick={() => {
+              if (uneditedOnly) {
+                setFilter({ sinmod: undefined });
+                resetSort();
+              } else {
+                setFilter({ sinmod: '1' });
+                setSortBy('created_at');
+                setSortDir('desc');
+              }
+            }}
+            title="Productos de CDR, del último ingreso al más viejo, que ningún admin editó todavía (nombre, descripción, fotos, categoría, marca, activo, precio, márgenes o candados). La sincronización automática de CDR no cuenta como edición."
+            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
+              uneditedOnly
+                ? 'border-violet-300 bg-violet-50 text-violet-800'
+                : 'border-ink-200 bg-white text-ink-700 hover:bg-ink-50'
+            }`}
+          >
+            <span className={`h-2 w-2 rounded-full ${uneditedOnly ? 'bg-violet-500' : 'bg-ink-300'}`} />
+            Ingresos de CDR sin modificar
           </button>
 
           <button
@@ -674,6 +708,27 @@ export const TableProduct = () => {
                     changedAt={product.stock_changed_at}
                     createdAt={product.created_at}
                   />
+                  <td className="p-4 align-middle">
+                    <span
+                      className="whitespace-nowrap text-sm text-ink-700"
+                      title={
+                        product.source === 'cdr'
+                          ? `Ingresó desde CDR el ${formatDate(product.created_at)}`
+                          : `Cargado el ${formatDate(product.created_at)}`
+                      }
+                    >
+                      {formatDate(product.created_at)}
+                    </span>
+                    {/* `in`: hasta que exista la columna no mostramos nada (si no, todos dirían "sin modificar"). */}
+                    {product.source === 'cdr' && 'admin_edited_at' in product && product.admin_edited_at == null && (
+                      <p
+                        className="mt-0.5 whitespace-nowrap text-[10px] font-semibold text-violet-600"
+                        title="Ningún admin editó este producto todavía: está tal cual llegó de CDR"
+                      >
+                        sin modificar
+                      </p>
+                    )}
+                  </td>
                   <td className="relative">
                     <button
                       className="text-slate-900"

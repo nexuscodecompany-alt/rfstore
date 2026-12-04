@@ -162,6 +162,11 @@ Deno.serve(async req => {
 		}
 
 		if (!body.items?.length) return new Response(JSON.stringify({ error: 'items vacío' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+		// Cantidades enteras 1..99 y una línea por variante: con una cantidad negativa
+		// el subtotal bajaba y el chequeo de stock pasaba igual.
+		if (body.items.some(i => !Number.isInteger(i.quantity) || i.quantity < 1 || i.quantity > 99) || new Set(body.items.map(i => i.variant_id)).size !== body.items.length) {
+			return new Response(JSON.stringify({ error: 'Cantidades inválidas en el carrito' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+		}
 
 		// Origen/precio/stock de cada item resueltos desde la DB por variant_id.
 		// NUNCA confiamos en lo que manda el cliente: ni el external_code ni el
@@ -265,9 +270,24 @@ Deno.serve(async req => {
 			});
 			saleByKey.set(key, Number(sp) || 0);
 		}
+		// Descuento de EXTRAS (configurable en el panel): lo decide rf_cart_lines, la
+		// misma función que usa place_cdr_order. Sólo baja el precio de un ítem
+		// marcado is_extra si ese producto ES un extra de lo que lleva el carrito.
+		const extraPriceByVariant = new Map<string, number>();
+		if (body.items.some(it => it.is_extra === true)) {
+			const { data: lines, error: linesErr } = await supabaseAdmin.rpc('rf_cart_lines', {
+				p_items: body.items.map(it => ({ variant_id: it.variant_id, quantity: it.quantity, is_extra: it.is_extra === true, extra_source: it.extra_source ?? null })),
+			});
+			// Si no se pudo calcular, NO se cobra un total distinto al que vio el cliente.
+			if (linesErr) return new Response(JSON.stringify({ error: 'No pudimos calcular el precio de los extras. Probá de nuevo.' }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+			for (const l of ((lines ?? []) as any[])) {
+				if (Number(l.extra_discount_percent) > 0 && Number(l.price) > 0) extraPriceByVariant.set(l.variant_id, Number(l.price));
+			}
+		}
 		const lineTotals = body.items.map(it => {
 			const sp = saleByKey.get(priceKeyByVariant.get(it.variant_id) ?? '') ?? 0;
-			const unitFinal = sp > 0 ? sp : Number(Number(it.unit_price_usd).toFixed(2));
+			const extraPrice = it.is_extra === true ? extraPriceByVariant.get(it.variant_id) : undefined;
+			const unitFinal = extraPrice ?? (sp > 0 ? sp : Number(Number(it.unit_price_usd).toFixed(2)));
 			return { ...it, unit_final_usd: unitFinal, line_total: unitFinal * it.quantity };
 		});
 		const subtotal = lineTotals.reduce((acc, l) => acc + l.line_total, 0);
@@ -294,7 +314,9 @@ Deno.serve(async req => {
 			// Este camino SIEMPRE es MercadoPago: se lo declaramos a apply_coupon.
 			// Un cupón restringido a transferencia queda afuera acá, aunque alguien
 			// llame esta función directamente con curl.
-			const { data: cres } = await supabaseAdmin.rpc('apply_coupon', { p_code: body.coupon_code, p_items: couponItems, p_subtotal: subtotal, p_shipping: shippingBase, p_payment_method: 'mercadopago' });
+			// Con el JWT del cliente (no service role): así apply_coupon sabe QUIÉN
+			// compra y los cupones personales (bienvenida, carrito abandonado) validan.
+			const { data: cres } = await supabaseUser.rpc('apply_coupon', { p_code: body.coupon_code, p_items: couponItems, p_subtotal: subtotal, p_shipping: shippingBase, p_payment_method: 'mercadopago' });
 			if (cres && (cres as any).valid) { couponValid = true; couponDiscount = Number((cres as any).discount_usd) || 0; couponFree = (cres as any).free_shipping === true; couponId = (cres as any).coupon_id; couponCodeNorm = (cres as any).code ?? null; }
 			else if (cres && (cres as any).reason) {
 				// No se ignora en silencio: si el cliente puso un cupón que no aplica,

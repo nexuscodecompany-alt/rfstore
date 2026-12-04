@@ -17,6 +17,7 @@ import { supabase } from '../../supabase/client';
 import { Loader } from '../../components/shared/Loader';
 import { NumInput } from '../../components/dashboard/NumInput';
 import { AbandonedCartConfigSection } from '../../components/dashboard/AbandonedCartConfigSection';
+import { SignupPromoConfigSection } from '../../components/dashboard/SignupPromoConfigSection';
 
 const EMPTY: CouponInput = {
 	code: '',
@@ -37,13 +38,16 @@ const typeLabel: Record<CouponType, string> = {
 	free_shipping: 'Envío gratis',
 };
 
-type Tab = 'manual' | 'abandonos';
+type Tab = 'manual' | 'abandonos' | 'bienvenida';
 
 export const DashboardCouponsPage = () => {
 	const [tab, setTab] = useState<Tab>('manual');
 	const queryClient = useQueryClient();
 	const { categories } = useTaxonomiesAdmin();
-	const { data: coupons = [], isLoading } = useQuery({ queryKey: ['coupons'], queryFn: getCoupons });
+	// Los cupones de bienvenida son uno por cuenta: se cuentan en su pestaña,
+	// no ensucian la lista de los manuales.
+	const { data: allCoupons = [], isLoading } = useQuery({ queryKey: ['coupons'], queryFn: getCoupons });
+	const coupons = allCoupons.filter(c => (c as { kind?: string }).kind !== 'welcome');
 
 	const [form, setForm] = useState<CouponInput>(EMPTY);
 	const [editingId, setEditingId] = useState<string | null>(null);
@@ -113,6 +117,7 @@ export const DashboardCouponsPage = () => {
 					[
 						['manual', 'Cupones manuales'],
 						['abandonos', 'Carritos abandonados'],
+						['bienvenida', 'Bienvenida (registro)'],
 					] as [Tab, string][]
 				).map(([key, label]) => (
 					<button
@@ -130,6 +135,7 @@ export const DashboardCouponsPage = () => {
 			</div>
 
 			{tab === 'abandonos' && <AbandonedCartConfigSection />}
+			{tab === 'bienvenida' && <SignupPromoConfigSection />}
 			{tab === 'manual' && (
 			<>
 

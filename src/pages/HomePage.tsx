@@ -6,6 +6,7 @@ import { CategoryTiles } from '../components/home/CategoryTiles';
 import { Banner3D } from '../components/home/Banner3D';
 import { BusinessBanner } from '../components/home/BusinessBanner';
 import { Brands } from '../components/home/Brands';
+import { CustomerReviews } from '../components/home/CustomerReviews';
 import WhatsAppButton from '../components/shared/WhatsAppButton';
 import { prepareProducts } from '../helpers';
 import { useHomeConfig, useHomeSections } from '../hooks';
@@ -109,6 +110,9 @@ export const HomePage = () => {
 						ready={ready}
 					/>
 				))}
+
+			{/* Reseñas aprobadas por el admin. Sin ninguna, no se muestra nada. */}
+			<CustomerReviews />
 
 			<WhatsAppButton />
 		</div>

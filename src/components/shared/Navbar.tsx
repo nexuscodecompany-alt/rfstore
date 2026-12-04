@@ -10,6 +10,7 @@ import { FaBarsStaggered } from 'react-icons/fa6';
 import { FaWhatsapp } from 'react-icons/fa';
 import { Logo } from './Logo';
 import { TopBar } from './TopBar';
+import { ChristmasLights } from './ChristmasDecor';
 import { HeaderSearch } from './HeaderSearch';
 import { CategoryBar } from './CategoryBar';
 import { useGlobalStore } from '../../store/global.store';
@@ -69,6 +70,8 @@ export const Navbar = () => {
 
 			{/* Bloque sticky: fila principal + barra de categorías (siempre visibles) */}
 			<div className='sticky top-0 z-40 border-b border-white/10 bg-ink-950 shadow-soft'>
+				{/* Modo Navidad: guirnalda colgando bajo el menú (absoluta, no empuja nada). */}
+				<ChristmasLights />
 				{/* Fila principal */}
 				<div className='flex items-center gap-4 px-4 py-3 lg:px-10'>
 					<Logo />

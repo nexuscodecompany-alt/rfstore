@@ -25,6 +25,8 @@ export interface CheckoutExtraRule {
 	note: string | null;
 	position: number;
 	active: boolean;
+	/** % propio de este extra. null = usa el general (checkout_extras_config). */
+	discount_percent: number | null;
 	// Traído por el join para mostrar la lista.
 	product: {
 		id: string;
@@ -48,11 +50,15 @@ export interface CheckoutExtra {
 	stock: number;
 	note: string | null;
 	origin: ExtraOrigin;
+	/** % de descuento por sumarlo (0 = sin descuento). */
+	discount_percent: number;
+	/** Precio con el descuento ya aplicado (= price_usd si no hay descuento). */
+	final_price_usd: number;
 }
 
 const SELECT_RULE = `
 	id, owner_type, owner_category_id, owner_product_id,
-	extra_product_id, extra_variant_id, note, position, active,
+	extra_product_id, extra_variant_id, note, position, active, discount_percent,
 	product:products!checkout_extras_extra_product_id_fkey (
 		id, name, slug, images, active, source, online_payment
 	)
@@ -93,6 +99,9 @@ export const getCheckoutExtras = async (
 			stock: Number(r.stock) || 0,
 			note: r.note ?? null,
 			origin: r.origin as ExtraOrigin,
+			discount_percent: Number(r.discount_percent) || 0,
+			final_price_usd:
+				r.final_price_usd != null ? Number(r.final_price_usd) || 0 : Number(r.price_usd) || 0,
 		}));
 	} catch (e) {
 		console.warn('getCheckoutExtras:', e);
@@ -182,7 +191,7 @@ export const addExtra = async (input: {
 
 export const updateExtra = async (
 	id: string,
-	patch: Partial<Pick<CheckoutExtraRule, 'note' | 'position' | 'active'>>
+	patch: Partial<Pick<CheckoutExtraRule, 'note' | 'position' | 'active' | 'discount_percent'>>
 ): Promise<void> => {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const { error } = await (supabase as any)
@@ -204,4 +213,29 @@ export const deleteExtra = async (id: string): Promise<void> => {
 /** Reordena una lista completa: la posición es el índice del array. */
 export const reorderExtras = async (ids: string[]): Promise<void> => {
 	await Promise.all(ids.map((id, i) => updateExtra(id, { position: i })));
+};
+
+/* ------------------------------------------------------------------ */
+/*  DESCUENTO GENERAL DE LOS EXTRAS                                    */
+/* ------------------------------------------------------------------ */
+
+/** % de descuento general de los extras (cada extra puede tener el suyo). */
+export const getExtrasDiscountConfig = async (): Promise<{ discount_percent: number }> => {
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	const { data, error } = await (supabase as any)
+		.from('app_settings')
+		.select('value')
+		.eq('key', 'checkout_extras_config')
+		.maybeSingle();
+	if (error) throw new Error(error.message);
+	return { discount_percent: Number(data?.value?.discount_percent) || 0 };
+};
+
+export const saveExtrasDiscountConfig = async (discountPercent: number): Promise<void> => {
+	const pct = Math.min(90, Math.max(0, Number(discountPercent) || 0));
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	const { error } = await (supabase as any)
+		.from('app_settings')
+		.upsert({ key: 'checkout_extras_config', value: { discount_percent: pct } });
+	if (error) throw new Error(error.message);
 };

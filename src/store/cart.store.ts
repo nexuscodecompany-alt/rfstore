@@ -2,6 +2,15 @@ import { StateCreator, create } from 'zustand';
 import { devtools, persist } from 'zustand/middleware';
 import { ICartItem } from '../components/shared/CartItem';
 
+export interface ServerPrice {
+	price: number;
+	stock: number;
+	/** Precio sin el descuento de extra (para el tachado). */
+	listPrice?: number;
+	/** % de descuento de extra que aplicó el servidor (0 = ninguno). */
+	discountPercent?: number;
+}
+
 export interface CartState {
 	items: ICartItem[];
 	totalItemsInCart: number;
@@ -10,8 +19,8 @@ export interface CartState {
 	addItem: (item: ICartItem) => void;
 	removeItem: (variantId: string) => void;
 	updateQuantity: (variantId: string, quantity: number) => void;
-	/** Pisa precio y stock con los del servidor (get_cart_prices). */
-	applyServerPrices: (prices: Record<string, { price: number; stock: number }>) => void;
+	/** Pisa precio y stock con los del servidor (get_cart_prices_v2). */
+	applyServerPrices: (prices: Record<string, ServerPrice>) => void;
 	cleanCart: () => void;
 }
 
@@ -120,7 +129,15 @@ const storeApi: StateCreator<CartState> = set => ({
 			const updatedItems = state.items.map(i => {
 				const p = prices[i.variantId];
 				// Precio 0 = el servidor no lo pudo calcular: se deja el que había.
-				return p && p.price > 0 ? { ...i, price: p.price, stock: p.stock } : i;
+				return p && p.price > 0
+					? {
+							...i,
+							price: p.price,
+							stock: p.stock,
+							listPrice: p.listPrice,
+							extraDiscountPercent: p.discountPercent ?? 0,
+					  }
+					: i;
 			});
 			return {
 				items: updatedItems,

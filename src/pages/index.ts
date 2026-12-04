@@ -40,6 +40,10 @@ export * from './dashboard/DashboardLegalPage';
 export * from './dashboard/DashboardShippingPage';
 export * from './dashboard/DashboardMercadoLibrePage';
 export * from './dashboard/DashboardExtrasPage';
+export * from './dashboard/DashboardEmailCampaignsPage';
 
 export * from './RecoverCartPage';
+export * from './ReviewPage';
+export * from './dashboard/DashboardReviewsPage';
+export * from './UnsubscribePage';
 export * from './RecoverPasswordPage';
