@@ -1,5 +1,5 @@
 import { HiOutlineTrash } from 'react-icons/hi';
-import { formatPrice } from '../../helpers';
+import { formatMoney, formatPrice } from '../../helpers';
 import { useCartStore } from '../../store/cart.store';
 import { useCheckoutShippingStore } from '../../store/checkoutShipping.store';
 import { CheckoutExtras } from './CheckoutExtras';
@@ -43,10 +43,10 @@ export const ItemsCheckout = () => {
 									{(item.extraDiscountPercent ?? 0) > 0 && item.listPrice ? (
 										<div className='mt-1 text-right'>
 											<p className='text-[11px] text-gray-400 line-through'>
-												{formatPrice(item.listPrice)}
+												{formatMoney(item.listPrice)}
 											</p>
 											<p className='text-sm font-semibold text-emerald-700'>
-												{formatPrice(item.price)}
+												{formatMoney(item.price)}
 											</p>
 											<p className='text-[10px] font-semibold text-emerald-700'>
 												-{item.extraDiscountPercent}% por sumarlo

@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 import { HiOutlinePlus, HiOutlineCheck, HiOutlineSparkles } from 'react-icons/hi2';
 import { useCartStore } from '../../store/cart.store';
 import { getCheckoutExtras } from '../../actions/checkoutExtras';
-import { formatPrice } from '../../helpers';
+import { formatMoney, formatPrice } from '../../helpers';
 
 /**
  * "Sumá a tu compra": los accesorios que el panel definió para lo que hay en el
@@ -41,6 +41,15 @@ export const CheckoutExtras = ({
 
 	if (extras.length === 0) return null;
 
+	// Si hay descuento por sumarlos, el título lo dice: si no, ni se nota.
+	const pcts = extras.map(e => e.discount_percent).filter(p => p > 0);
+	const maxPct = pcts.length ? Math.max(...pcts) : 0;
+	const mismoPct = pcts.length === extras.length && pcts.every(p => p === maxPct);
+	const titulo =
+		maxPct > 0
+			? `Sumá a tu compra con ${mismoPct ? '' : 'hasta '}${maxPct}% de descuento`
+			: 'Sumá a tu compra';
+
 	const add = (e: (typeof extras)[number]) => {
 		addItem({
 			variantId: e.extra_variant_id,
@@ -70,9 +79,12 @@ export const CheckoutExtras = ({
 	if (compact) {
 		return (
 			<section className='rounded-xl border border-brand-200 bg-brand-50/40 p-3'>
-				<h3 className='mb-2 text-sm font-semibold text-brand-900'>
-					Sumá a tu compra
-				</h3>
+				<h3 className='mb-2 text-sm font-semibold text-brand-900'>{titulo}</h3>
+				{maxPct > 0 && (
+					<p className='-mt-1 mb-2 text-[11px] font-medium text-emerald-700'>
+						Agregalos ahora y pagás menos que comprándolos sueltos.
+					</p>
+				)}
 				<ul className='space-y-2'>
 					{extras.map(e => {
 						const agregado = enCarrito.has(e.extra_variant_id);
@@ -100,7 +112,7 @@ export const CheckoutExtras = ({
 								<span className='shrink-0 text-right'>
 									{e.discount_percent > 0 && (
 										<span className='block text-[10px] text-ink-400 line-through'>
-											{formatPrice(e.price_usd)}
+											{formatMoney(e.price_usd)}
 										</span>
 									)}
 									<span
@@ -108,7 +120,7 @@ export const CheckoutExtras = ({
 											e.discount_percent > 0 ? 'text-emerald-700' : 'text-ink-900'
 										}`}
 									>
-										{formatPrice(e.final_price_usd)}
+										{formatMoney(e.final_price_usd)}
 									</span>
 									{e.discount_percent > 0 && (
 										<span className='block text-[10px] font-bold text-emerald-700'>
@@ -150,9 +162,11 @@ export const CheckoutExtras = ({
 			<header className='flex items-center gap-2.5 bg-gradient-to-r from-brand-600 to-brand-700 px-5 py-3.5 text-white'>
 				<HiOutlineSparkles size={20} className='shrink-0' />
 				<div className='min-w-0'>
-					<h3 className='text-[15px] font-bold leading-tight'>Sumá a tu compra</h3>
+					<h3 className='text-[15px] font-bold leading-tight'>{titulo}</h3>
 					<p className='text-[11.5px] leading-tight text-white/80'>
-						Los que más se llevan con lo que elegiste
+						{maxPct > 0
+							? 'Agregalos ahora y pagás menos que comprándolos sueltos'
+							: 'Los que más se llevan con lo que elegiste'}
 					</p>
 				</div>
 			</header>
@@ -190,10 +204,10 @@ export const CheckoutExtras = ({
 								{e.discount_percent > 0 ? (
 									<p className='mt-0.5 flex flex-wrap items-baseline gap-x-2'>
 										<span className='text-[15px] font-bold text-emerald-700'>
-											+ {formatPrice(e.final_price_usd)}
+											+ {formatMoney(e.final_price_usd)}
 										</span>
 										<span className='text-xs text-ink-400 line-through'>
-											{formatPrice(e.price_usd)}
+											{formatMoney(e.price_usd)}
 										</span>
 										<span className='rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700'>
 											{e.discount_percent}% OFF sumándolo ahora

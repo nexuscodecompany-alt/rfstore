@@ -1,6 +1,6 @@
 import { LuMinus, LuPlus } from 'react-icons/lu';
 import toast from 'react-hot-toast';
-import { formatPrice } from '../../helpers';
+import { formatMoney, formatPrice } from '../../helpers';
 import { useCartStore } from '../../store/cart.store';
 
 export interface ICartItem {
@@ -87,10 +87,10 @@ export const CartItem = ({ item }: Props) => {
 						{(item.extraDiscountPercent ?? 0) > 0 && item.listPrice ? (
 							<>
 								<p className='text-[11px] text-gray-400 line-through'>
-									{formatPrice(item.listPrice)}
+									{formatMoney(item.listPrice)}
 								</p>
 								<p className='text-sm font-semibold text-emerald-700'>
-									{formatPrice(item.price)}
+									{formatMoney(item.price)}
 								</p>
 								<p className='text-[10px] font-semibold text-emerald-700'>
 									-{item.extraDiscountPercent}% por sumarlo
