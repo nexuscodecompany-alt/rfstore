@@ -12,6 +12,12 @@ import {
 import { trackCompleteRegistration } from '../lib/pixel';
 
 export const RegisterPage = () => {
+	// ?next=/checkout: el cliente venía a comprar, vuelve ahí al registrarse.
+	// ?email=: lo dejó en el popup de bienvenida, llega precargado.
+	const [params] = useSearchParams();
+	const next = safeNextPath(params.get('next'));
+	const emailParam = (params.get('email') ?? '').trim().slice(0, 120);
+
 	const {
 		register,
 		handleSubmit,
@@ -19,16 +25,12 @@ export const RegisterPage = () => {
 	} = useForm<UserRegisterFormValues>({
 		defaultValues: {
 			fullName: '',
-			email: '',
+			email: emailParam,
 			password: '',
 			phone: '',
 		},
 		resolver: zodResolver(userRegisterSchema),
 	});
-
-	// ?next=/checkout: el cliente venía a comprar, vuelve ahí al registrarse.
-	const [params] = useSearchParams();
-	const next = safeNextPath(params.get('next'));
 
 	const { mutate, isPending } = useRegister(next);
 	const { session, isLoading } = useUser();

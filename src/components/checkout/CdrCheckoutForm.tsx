@@ -14,7 +14,7 @@ import {
 } from '../../actions';
 import { useUser, useUsdUyuRate, useShippingRates, usePlacetopayMode, useRoleUser } from '../../hooks';
 import { validateCoupon, type CouponValidation } from '../../actions/coupons';
-import { getMyWelcomeCoupon, promoMethodsLabel } from '../../actions/signupPromo';
+import { getMyWelcomeCoupon, promoConditionsText } from '../../actions/signupPromo';
 import { useQuery } from '@tanstack/react-query';
 import { leerCuponRecuperado, guardarCuponRecuperado } from '../../actions/abandonedCart';
 import { getCartAnonId } from '../../hooks/useCartTracking';
@@ -1244,11 +1244,10 @@ export const CdrCheckoutForm = () => {
 							{welcomeCoupon && (
 								<div className='mt-1 flex items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-2.5'>
 									<p className='text-xs text-emerald-800'>
-										🎁 Tenés tu cupón de bienvenida <b>{welcomeCoupon.code}</b> ({welcomeCoupon.percent}% OFF
-										{promoMethodsLabel(welcomeCoupon.payment_methods)
-											? ` ${promoMethodsLabel(welcomeCoupon.payment_methods)}`
-											: ''}
-										)
+										🎁 Tenés tu cupón de bienvenida <b>{welcomeCoupon.code}</b> ({welcomeCoupon.percent}% OFF).
+										<span className='block text-[11px] text-emerald-700/80'>
+											{promoConditionsText({ ...welcomeCoupon, valid_days: null }).replace(' No acumulable.', '')}
+										</span>
 									</p>
 									<button
 										type='button'

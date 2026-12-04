@@ -5,7 +5,7 @@ import { supabase } from '../../supabase/client';
 import {
 	getSignupPromoConfig,
 	saveSignupPromoConfig,
-	promoMethodsLabel,
+	promoConditionsText,
 	type PromoPaymentMethod,
 	type SignupPromoConfig,
 } from '../../actions/signupPromo';
@@ -62,6 +62,8 @@ export const SignupPromoConfigSection = () => {
 
 	const save = () => {
 		if (!(cfg.percent >= 1 && cfg.percent <= 90)) return toast.error('El % va de 1 a 90');
+		if ((cfg.min_order_usd ?? 0) < 0 || (cfg.max_discount_usd ?? 0) < 0)
+			return toast.error('El mínimo y el tope no pueden ser negativos');
 		if (cfg.payment_methods.length === 0)
 			return toast.error('Elegí al menos un medio de pago');
 		// Al prenderla por primera vez queda fija la fecha de arranque: las cuentas
@@ -72,7 +74,7 @@ export const SignupPromoConfigSection = () => {
 		m.mutate(next);
 	};
 
-	const metodos = promoMethodsLabel(cfg.payment_methods);
+	const condiciones = promoConditionsText(cfg, { includeMax: false });
 
 	return (
 		<div className='space-y-5'>
@@ -131,6 +133,27 @@ export const SignupPromoConfigSection = () => {
 					</Field>
 				</div>
 
+				<div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
+					<Field label='Compra mínima (USD, 0 = sin mínimo)'>
+						<input
+							type='number'
+							min={0}
+							value={cfg.min_order_usd ?? 0}
+							onChange={e => set('min_order_usd', Number(e.target.value))}
+							className='input-base'
+						/>
+					</Field>
+					<Field label='Descuento máximo (USD, 0 = sin tope)'>
+						<input
+							type='number'
+							min={0}
+							value={cfg.max_discount_usd ?? 0}
+							onChange={e => set('max_discount_usd', Number(e.target.value))}
+							className='input-base'
+						/>
+					</Field>
+				</div>
+
 				<Field label='Medios de pago en los que vale'>
 					<div className='flex flex-wrap gap-3'>
 						{METHODS.map(([k, label]) => (
@@ -184,16 +207,18 @@ export const SignupPromoConfigSection = () => {
 					<p className='mb-2 text-xs font-semibold uppercase tracking-wide text-ink-400'>
 						Vista previa
 					</p>
-					<div className='mx-auto max-w-xs rounded-2xl bg-white p-5 text-center shadow-card'>
-						<p className='text-3xl font-extrabold text-brand-700'>{cfg.percent}% OFF</p>
-						<p className='mt-1 font-bold text-ink-900'>{cfg.title}</p>
-						<p className='mt-1 text-sm text-ink-600'>{cfg.text}</p>
-						{metodos && (
-							<p className='mt-1 text-xs text-ink-500'>Válido en tu primera compra {metodos}.</p>
-						)}
-						<span className='mt-3 inline-block rounded-full bg-brand-600 px-4 py-2 text-xs font-semibold text-white'>
-							Crear mi cuenta gratis
+					<div className='mx-auto max-w-xs rounded-2xl bg-ink-900 p-5 text-center shadow-card'>
+						<p className='text-xs font-bold tracking-[0.2em] text-white/90'>RF STORE</p>
+						<p className='mt-2 font-bold text-white'>{cfg.title}</p>
+						<p className='text-4xl font-extrabold text-white'>{cfg.percent}% OFF</p>
+						<p className='mt-2 text-sm text-white/80'>{cfg.text}</p>
+						<span className='mt-3 block rounded-md bg-white px-3 py-2 text-left text-xs text-ink-400'>
+							Tu correo electrónico
 						</span>
+						<span className='mt-2 block rounded-md bg-brand-600 py-2 text-xs font-semibold text-white'>
+							Quiero mi descuento
+						</span>
+						<p className='mt-2 text-[11px] text-white/60'>{condiciones}</p>
 					</div>
 				</div>
 
