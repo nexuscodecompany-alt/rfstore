@@ -249,7 +249,14 @@ export const CdrCheckoutForm = () => {
 		try {
 			const res = await validateCoupon({
 				code,
-				items: cartItems.map(i => ({ variant_id: i.variantId, price: i.price, quantity: i.quantity })),
+				items: cartItems.map(i => ({
+					variant_id: i.variantId,
+					price: i.price,
+					quantity: i.quantity,
+					// El descuento por sumar es sólo para lo recomendado: el servidor lo necesita para comparar.
+					is_extra: i.isExtra === true,
+					extra_source: i.isExtra ? i.extraSource ?? null : null,
+				})),
 				subtotal: totalAmount,
 				shipping: shippingCostUsd,
 				// El servidor necesita el método para decidir: hay cupones que sólo

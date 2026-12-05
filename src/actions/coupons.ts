@@ -38,6 +38,9 @@ export interface CartLineForCoupon {
 	variant_id: string;
 	price: number; // precio unitario USD (final, como se cobra)
 	quantity: number;
+	/** Entró desde "Sumá a tu compra" (sólo eso lleva el descuento por sumar). */
+	is_extra?: boolean;
+	extra_source?: string | null;
 }
 
 // ---------- Validación (checkout, preview) ----------

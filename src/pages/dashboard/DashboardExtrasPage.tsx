@@ -577,8 +577,9 @@ const ExtrasDiscountConfig = () => {
 			<div className='min-w-[240px] flex-1'>
 				<p className='text-sm font-semibold text-emerald-900'>Descuento por sumar productos</p>
 				<p className='text-xs text-emerald-800/80'>
-					Con 2 o más productos distintos en el carrito, cada uno lleva este % menos el
-					de mayor precio. Vale con cualquier medio de pago y NO se acumula con cupones
+					Cada producto que el cliente suma desde las recomendaciones ("Sumá a tu
+					compra") lleva este %, salvo que sea el más caro del carrito. Lo que agrega
+					desde la tienda va a precio lleno. Vale con cualquier medio de pago y NO se acumula con cupones
 					(se aplica el mayor de los dos). 0 = apagado. El cliente lo ve tachado en el
 					carrito y en el checkout.
 				</p>

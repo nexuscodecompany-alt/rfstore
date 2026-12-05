@@ -311,7 +311,7 @@ Deno.serve(async req => {
 		// Cupon (server-side, anti-manipulacion). El descuento se calcula contra el subtotal REAL cobrado.
 		let couponDiscount = 0, couponFree = false, couponId: string | null = null, couponValid = false, couponCodeNorm: string | null = null;
 		if (body.coupon_code && body.coupon_code.trim()) {
-			const couponItems = lineTotals.map(l => ({ variant_id: l.variant_id, price: l.unit_final_usd, quantity: l.quantity }));
+			const couponItems = lineTotals.map(l => ({ variant_id: l.variant_id, price: l.unit_final_usd, quantity: l.quantity, is_extra: l.is_extra === true, extra_source: l.is_extra === true ? l.extra_source ?? null : null }));
 			// Este camino SIEMPRE es MercadoPago: se lo declaramos a apply_coupon.
 			// Un cupón restringido a transferencia queda afuera acá, aunque alguien
 			// llame esta función directamente con curl.
