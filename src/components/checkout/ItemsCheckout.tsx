@@ -1,8 +1,9 @@
 import { HiOutlineTrash } from 'react-icons/hi';
-import { formatMoney, formatPrice } from '../../helpers';
+import { formatMoney } from '../../helpers';
 import { useCartStore } from '../../store/cart.store';
 import { useCheckoutShippingStore } from '../../store/checkoutShipping.store';
 import { CheckoutExtras } from './CheckoutExtras';
+import { bundleSummary } from '../../helpers/bundleDiscount';
 
 export const ItemsCheckout = () => {
 	const cartItems = useCartStore(state => state.items);
@@ -12,10 +13,14 @@ export const ItemsCheckout = () => {
 	const discountUsd = useCheckoutShippingStore(s => s.discountUsd);
 	const couponCode = useCheckoutShippingStore(s => s.couponCode);
 	const grandTotalUsd = useCheckoutShippingStore(s => s.grandTotalUsd);
+	const couponActive = useCheckoutShippingStore(s => s.couponActive) === true;
+	// Con cupón, los productos van a precio de lista (no se acumulan).
+	const bundle = bundleSummary(cartItems);
+	const bundleUsd = couponActive ? 0 : bundle.bundleUsd;
 
 	// Total real a pagar: lo calcula el formulario (subtotal + envío - descuento).
 	// Si todavía no se calculó (flujo cotización), caemos al subtotal del carrito.
-	const total = grandTotalUsd ?? totalAmount;
+	const total = grandTotalUsd ?? (couponActive ? bundle.listSubtotal : totalAmount);
 
 	return (
 		<div>
@@ -40,7 +45,7 @@ export const ItemsCheckout = () => {
 							<div className='flex justify-between'>
 								<p className='font-semibold'>{item.name}</p>
 								<div className='flex items-start gap-2'>
-									{(item.extraDiscountPercent ?? 0) > 0 && item.listPrice ? (
+									{!couponActive && (item.extraDiscountPercent ?? 0) > 0 && item.listPrice ? (
 										<div className='mt-1 text-right'>
 											<p className='text-[11px] text-gray-400 line-through'>
 												{formatMoney(item.listPrice)}
@@ -49,12 +54,12 @@ export const ItemsCheckout = () => {
 												{formatMoney(item.price)}
 											</p>
 											<p className='text-[10px] font-semibold text-emerald-700'>
-												-{item.extraDiscountPercent}% por sumarlo
+												-{Number((item.extraDiscountPercent ?? 0).toFixed(1))}% por sumarlo
 											</p>
 										</div>
 									) : (
 										<p className='text-sm font-medium text-gray-600 mt-1'>
-											{formatPrice(item.price)}
+											{formatMoney(couponActive ? item.listPrice ?? item.price : item.price)}
 										</p>
 									)}
 									<button
@@ -76,8 +81,14 @@ export const ItemsCheckout = () => {
 			<div className='mt-4 space-y-3 px-1'>
 				<div className='flex justify-between text-sm text-gray-600'>
 					<p>Subtotal</p>
-					<p>{formatPrice(totalAmount)}</p>
+					<p>{formatMoney(bundle.listSubtotal)}</p>
 				</div>
+				{bundleUsd > 0 && (
+					<div className='flex justify-between text-sm text-emerald-700'>
+						<p>Descuento por sumar productos ({bundle.bundlePct}%)</p>
+						<p>- {formatMoney(bundleUsd)}</p>
+					</div>
+				)}
 				<div className='flex justify-between text-sm text-gray-600'>
 					<p>Envío</p>
 					<p className='uppercase'>{shippingLabel}</p>
@@ -85,12 +96,12 @@ export const ItemsCheckout = () => {
 				{discountUsd > 0 && (
 					<div className='flex justify-between text-sm text-emerald-700'>
 						<p>Descuento{couponCode ? ` (${couponCode})` : ''}</p>
-						<p>- {formatPrice(discountUsd)}</p>
+						<p>- {formatMoney(discountUsd)}</p>
 					</div>
 				)}
 				<div className='flex justify-between font-semibold text-lg border-t border-gray-200 pt-3'>
 					<p>Total:</p>
-					<p>{formatPrice(total)}</p>
+					<p>{formatMoney(total)}</p>
 				</div>
 			</div>
 

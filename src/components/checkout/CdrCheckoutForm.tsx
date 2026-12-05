@@ -15,6 +15,8 @@ import {
 import { useUser, useUsdUyuRate, useShippingRates, usePlacetopayMode, useRoleUser } from '../../hooks';
 import { validateCoupon, type CouponValidation } from '../../actions/coupons';
 import { getMyWelcomeCoupon, promoConditionsText } from '../../actions/signupPromo';
+import { CouponCountdown } from '../shared/CouponCountdown';
+import { bundleSummary } from '../../helpers/bundleDiscount';
 import { useQuery } from '@tanstack/react-query';
 import { leerCuponRecuperado, guardarCuponRecuperado } from '../../actions/abandonedCart';
 import { getCartAnonId } from '../../hooks/useCartTracking';
@@ -29,7 +31,7 @@ import {
 } from '../../constants/shipping';
 import toast from 'react-hot-toast';
 import { HiOutlineTruck, HiOutlineCheckCircle } from 'react-icons/hi2';
-import { formatPrice, shippingSummary } from '../../helpers';
+import { formatMoney, formatPrice, shippingSummary } from '../../helpers';
 import { isValidCI } from '../../helpers/documents';
 import { ItemsCheckout } from './ItemsCheckout';
 import { Link, useNavigate } from 'react-router-dom';
@@ -108,11 +110,6 @@ export const CdrCheckoutForm = () => {
 	// retirar, así que nunca entra en este total. Esto es sólo lo que se MUESTRA:
 	// el servidor recalcula con la misma regla (rf_shipping_quote).
 	const { data: shippingRates = DEFAULT_SHIPPING_RATES } = useShippingRates();
-	const quote = quoteShipping(form.state, totalAmount, shippingRates);
-	const shippingZone = quote.zone;
-	const localDelivery = isLocalDelivery(shippingZone);
-	const qualifiesForFree = quote.freeByThreshold;
-	const shippingCostUsd = quote.shippingUsd;
 
 	// --- Cupón ---
 	const [couponInput, setCouponInput] = useState('');
@@ -120,10 +117,24 @@ export const CdrCheckoutForm = () => {
 	const [couponMsg, setCouponMsg] = useState<string | null>(null);
 	const [applyingCoupon, setApplyingCoupon] = useState(false);
 
+	// Descuento por sumar productos vs. cupón: NO se acumulan. El servidor
+	// (apply_coupon) decide cuál gana; si el cupón es válido es porque ganó, y
+	// entonces los productos van a precio de lista.
+	const bundle = bundleSummary(cartItems);
+	const couponActive = coupon?.valid === true;
+	const productsSubtotal = couponActive ? bundle.listSubtotal : totalAmount;
+	const bundleUsd = couponActive ? 0 : bundle.bundleUsd;
+
+	const quote = quoteShipping(form.state, productsSubtotal, shippingRates);
+	const shippingZone = quote.zone;
+	const localDelivery = isLocalDelivery(shippingZone);
+	const qualifiesForFree = quote.freeByThreshold;
+	const shippingCostUsd = quote.shippingUsd;
+
 	const couponFreeShipping = coupon?.valid && coupon.free_shipping === true;
 	const effectiveShippingUsd = couponFreeShipping ? 0 : shippingCostUsd;
 	const discountUsd = coupon?.valid ? Number(coupon.discount_usd ?? 0) : 0;
-	const grandTotalUsd = Math.max(0, totalAmount + effectiveShippingUsd - discountUsd);
+	const grandTotalUsd = Math.max(0, productsSubtotal + effectiveShippingUsd - discountUsd);
 	const totalUyu = fx ? Math.round(grandTotalUsd * fx.rate) : null;
 
 
@@ -269,8 +280,10 @@ export const CdrCheckoutForm = () => {
 	useEffect(() => {
 		if (!codigoAplicado) return;
 		applyCoupon(codigoAplicado, true);
+		// También al cambiar el carrito: con otros productos puede pasar a ganar
+		// el descuento por sumar productos.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [method]);
+	}, [method, totalAmount]);
 
 	// --- Vuelta desde el mail de carrito abandonado ---
 	// El cupón viene preparado por la página de recuperación. Se preselecciona
@@ -307,8 +320,9 @@ export const CdrCheckoutForm = () => {
 			discountUsd,
 			couponCode: coupon?.valid ? coupon.code ?? null : null,
 			grandTotalUsd,
+			couponActive,
 		});
-	}, [setSummary, effectiveShippingUsd, discountUsd, coupon, grandTotalUsd]);
+	}, [setSummary, effectiveShippingUsd, discountUsd, coupon, grandTotalUsd, couponActive]);
 	// Resumen de envío: MISMO texto en el checkout, en el resumen lateral, en la
 	// página de gracias y en los mails.
 	const shippingInfo = shippingSummary({
@@ -707,7 +721,7 @@ export const CdrCheckoutForm = () => {
 							<p className='mt-2 text-sm font-semibold text-emerald-800'>
 								Ahorrás {formatPrice(discountUsd)} — pagás{' '}
 								{formatPrice(grandTotalUsd)} en vez de{' '}
-								{formatPrice(totalAmount + effectiveShippingUsd)}
+								{formatPrice(bundle.listSubtotal + effectiveShippingUsd)}
 							</p>
 						)}
 						{recuperado.expiresAt && (
@@ -1248,6 +1262,11 @@ export const CdrCheckoutForm = () => {
 										<span className='block text-[11px] text-emerald-700/80'>
 											{promoConditionsText({ ...welcomeCoupon, valid_days: null }).replace(' No acumulable.', '')}
 										</span>
+										{welcomeCoupon.expires_at && (
+											<span className='block text-[11px] text-emerald-800'>
+												Vence en <CouponCountdown expiresAt={welcomeCoupon.expires_at} />
+											</span>
+										)}
 									</p>
 									<button
 										type='button'
@@ -1277,8 +1296,14 @@ export const CdrCheckoutForm = () => {
 			<div className='space-y-1 border-t border-ink-200 pt-3'>
 				<div className='flex items-center justify-between text-sm text-ink-600'>
 					<span>Subtotal</span>
-					<span>{formatPrice(totalAmount)}</span>
+					<span>{formatMoney(bundle.listSubtotal)}</span>
 				</div>
+				{bundleUsd > 0 && (
+					<div className='flex items-center justify-between text-sm text-emerald-700'>
+						<span>Descuento por sumar productos ({bundle.bundlePct}%)</span>
+						<span>- {formatMoney(bundleUsd)}</span>
+					</div>
+				)}
 				<div className='flex items-center justify-between text-sm text-ink-600'>
 					<span>
 						Envío{shippingZone === 'interior' ? ' (DAC)' : ''}
@@ -1292,14 +1317,14 @@ export const CdrCheckoutForm = () => {
 					!qualifiesForFree &&
 					!couponFreeShipping && (
 						<p className='text-[11px] text-amber-700'>
-							Sumá USD {Math.ceil(shippingRates.free_min_usd - totalAmount)} más para
+							Sumá USD {Math.ceil(shippingRates.free_min_usd - productsSubtotal)} más para
 							obtener envío gratis en {form.state}.
 						</p>
 					)}
 {discountUsd > 0 && (
 						<div className='flex items-center justify-between text-sm text-emerald-700'>
 							<span>Descuento ({coupon?.code})</span>
-							<span>- {formatPrice(discountUsd)}</span>
+							<span>- {formatMoney(discountUsd)}</span>
 						</div>
 					)}
 					{couponFreeShipping && (
@@ -1311,7 +1336,7 @@ export const CdrCheckoutForm = () => {
 				<div className='flex items-center justify-between gap-3 pt-2 border-t border-ink-100'>
 					<p className='text-sm font-semibold text-gray-700'>Total a pagar</p>
 					<div className='text-right'>
-						<p className='font-bold text-lg'>{formatPrice(grandTotalUsd)}</p>
+						<p className='font-bold text-lg'>{formatMoney(grandTotalUsd)}</p>
 						{(method === 'mercadopago' || method === 'placetopay') && totalUyu !== null && fx && (
 							<p className='text-[11px] text-gray-500'>
 								≈ UYU {totalUyu.toLocaleString('es-UY')}{' '}

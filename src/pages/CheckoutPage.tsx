@@ -9,8 +9,7 @@ import { canBuyOnline } from '../helpers';
 import { Loader } from '../components/shared/Loader';
 import { useEffect, useRef } from 'react';
 import { trackInitiateCheckout } from '../lib/pixel';
-import { getCartPrices } from '../actions';
-import toast from 'react-hot-toast';
+import { useCartPriceSync } from '../hooks/useCartPriceSync';
 
 export const CheckoutPage = () => {
 	const totalItems = useCartStore(state => state.totalItemsInCart);
@@ -48,47 +47,10 @@ export const CheckoutPage = () => {
 	}, [cartItems, totalAmount]);
 
 	// Precios al día: el carrito guarda el precio del momento en que se agregó
-	// cada producto. Al entrar se reemplaza por el que va a cobrar el servidor,
-	// así el total, el envío gratis (desde USD 150) y lo cobrado coinciden.
-	const applyServerPrices = useCartStore(state => state.applyServerPrices);
-	// Se recalcula cada vez que cambia QUÉ hay en el carrito (no la cantidad):
-	// sacar el producto principal le quita el descuento a su extra, y sumar un
-	// extra desde el checkout se lo da.
-	const syncedKey = useRef('');
-	const cartKey = cartItems
-		.map(i => `${i.variantId}:${i.isExtra ? 1 : 0}`)
-		.sort()
-		.join('|');
-	useEffect(() => {
-		if (cartItems.length === 0 || syncedKey.current === cartKey) return;
-		const firstSync = syncedKey.current === '';
-		syncedKey.current = cartKey;
-		const before = cartItems.map(i => ({ id: i.variantId, name: i.name, price: i.price }));
-		getCartPrices(
-			cartItems.map(i => ({
-				variantId: i.variantId,
-				quantity: i.quantity,
-				isExtra: i.isExtra === true,
-				extraSource: i.extraSource ?? null,
-			}))
-		)
-			.then(prices => {
-				const changed = before.filter(
-					i => prices[i.id] && prices[i.id].price > 0 && Math.abs(prices[i.id].price - i.price) >= 0.01
-				);
-				applyServerPrices(prices);
-				// El aviso sólo al entrar: después los cambios los provoca el
-				// mismo cliente (agrega o saca un extra) y ya los ve en pantalla.
-				if (firstSync && changed.length > 0) {
-					toast(
-						`Actualizamos el precio de ${changed.length === 1 ? changed[0].name : `${changed.length} productos`} de tu carrito.`,
-						{ icon: 'ℹ️' }
-					);
-				}
-			})
-			// Si falla, se sigue con el precio guardado: el servidor igual cobra el real.
-			.catch(e => console.warn('get_cart_prices:', e));
-	}, [cartItems, cartKey, applyServerPrices]);
+	// cada producto. Al entrar (y cada vez que cambia qué hay o cuánto) se
+	// reemplaza por el que va a cobrar el servidor, así el total, el envío gratis
+	// y el descuento de los adicionales coinciden con lo cobrado.
+	useCartPriceSync({ notifyOnFirstSync: true });
 
 	if (isLoading) return <Loader />;
 

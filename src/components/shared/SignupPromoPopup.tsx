@@ -1,28 +1,36 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { HiOutlineGift, HiXMark, HiOutlineClipboardDocument } from 'react-icons/hi2';
 import { useUser } from '../../hooks';
 import {
+	claimWelcomeByEmail,
 	getSignupPromoConfig,
 	promoConditionsText,
+	readClaimedCoupon,
 	WELCOME_COUPON_STORAGE,
 	type WelcomeCoupon,
 } from '../../actions/signupPromo';
+import { CouponCountdown } from './CouponCountdown';
 
-/** Si el visitante cierra el popup, no se lo volvemos a mostrar por unos días. */
-const DISMISS_KEY = 'rf_signup_promo_dismissed';
-const DISMISS_DAYS = 3;
+/** Se muestra UNA sola vez por visitante (lo cierre o no). */
+const SEEN_KEY = 'rf_signup_promo_seen';
 /** Pantallas donde el popup molestaría o no tiene sentido. */
 const HIDDEN_ON = ['/login', '/registro', '/recuperar-contrasena', '/account'];
 
-const wasDismissedRecently = () => {
+const wasSeen = () => {
 	try {
-		const t = Number(localStorage.getItem(DISMISS_KEY));
-		return Number.isFinite(t) && t > 0 && Date.now() - t < DISMISS_DAYS * 86_400_000;
+		return !!localStorage.getItem(SEEN_KEY);
 	} catch {
 		return false;
+	}
+};
+const markSeen = () => {
+	try {
+		localStorage.setItem(SEEN_KEY, String(Date.now()));
+	} catch {
+		/* nada */
 	}
 };
 
@@ -36,18 +44,23 @@ const readNewCoupon = (): WelcomeCoupon | null => {
 };
 
 /**
- * Popup "registrate y tenés X% en tu primera compra" (se configura en
- * /dashboard/cupones → Bienvenida). Aparece a los N segundos de entrar, sólo a
- * quien no tiene cuenta, y no vuelve por unos días si lo cierra.
+ * Popup "¡Tu primera compra tiene premio!" (se configura en /dashboard/cupones
+ * → Bienvenida). Aparece a los N segundos de entrar a quien no tiene sesión ni
+ * dejó ya su mail. Aparece UNA sola vez por visitante.
  *
- * Después de registrarse, el mismo componente le muestra el código una vez.
+ * NO pide registrarse (pedido del cliente: así se pierde la venta): deja el mail
+ * y ahí mismo ve su código con la cuenta regresiva; además le llega por mail.
+ * Si alguien se registra por su cuenta, el mismo componente le muestra el
+ * código una vez.
  */
 export const SignupPromoPopup = () => {
 	const { pathname } = useLocation();
-	const navigate = useNavigate();
 	const { session, isLoading } = useUser();
 	const [email, setEmail] = useState('');
 	const [open, setOpen] = useState(false);
+	const [sending, setSending] = useState(false);
+	const [error, setError] = useState('');
+	const [mailed, setMailed] = useState(false);
 	const [newCoupon, setNewCoupon] = useState<WelcomeCoupon | null>(null);
 
 	const { data: cfg } = useQuery({
@@ -68,9 +81,15 @@ export const SignupPromoPopup = () => {
 	useEffect(() => {
 		if (isLoading || session || !cfg?.enabled) return;
 		if (HIDDEN_ON.some(p => pathname.startsWith(p))) return;
-		if (wasDismissedRecently()) return;
+		if (wasSeen()) return;
+		// Ya lo pidió en este navegador y sigue vigente: no se lo volvemos a ofrecer.
+		if (readClaimedCoupon()) return;
 		const ms = Math.max(0, Number(cfg.delay_seconds) || 0) * 1000;
-		const t = setTimeout(() => setOpen(true), ms);
+		const t = setTimeout(() => {
+			// Se marca al mostrarse: no vuelve a aparecer aunque no lo cierre.
+			markSeen();
+			setOpen(true);
+		}, ms);
 		return () => clearTimeout(t);
 		// pathname fuera de las deps a propósito: navegar no reinicia el reloj.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -83,11 +102,7 @@ export const SignupPromoPopup = () => {
 
 	const dismiss = () => {
 		setOpen(false);
-		try {
-			localStorage.setItem(DISMISS_KEY, String(Date.now()));
-		} catch {
-			/* nada */
-		}
+		markSeen();
 	};
 
 	const closeCoupon = () => {
@@ -99,23 +114,18 @@ export const SignupPromoPopup = () => {
 		}
 	};
 
-	/* ---------- ya registrado: su código ---------- */
+	/* ---------- ya tiene su código (pedido recién o al registrarse) ---------- */
 	if (newCoupon) {
-		const vence = newCoupon.expires_at
-			? new Date(newCoupon.expires_at).toLocaleDateString('es-UY', {
-					day: 'numeric',
-					month: 'long',
-			  })
-			: null;
 		return (
 			<Modal onClose={closeCoupon} label='Tu cupón de bienvenida'>
 				<div className='grid h-12 w-12 place-items-center rounded-2xl bg-emerald-100 text-emerald-700'>
 					<HiOutlineGift size={26} />
 				</div>
-				<h2 className='mt-3 text-xl font-bold text-ink-900'>¡Listo, ya tenés tu cuenta!</h2>
+				<h2 className='mt-3 text-xl font-bold text-ink-900'>¡Listo! Este es tu código</h2>
 				<p className='mt-1 text-sm text-ink-600'>
-					Este es tu cupón de <b>{newCoupon.percent}% OFF</b> para tu primera compra. Lo
-					vas a ver sugerido en el checkout.
+					<b>{newCoupon.percent}% OFF</b> en tu primera compra. Pegalo en el checkout, en
+					"Cupón de descuento".
+					{mailed ? ' También te lo mandamos por mail.' : ''}
 				</p>
 				<button
 					type='button'
@@ -130,38 +140,58 @@ export const SignupPromoPopup = () => {
 					{newCoupon.code}
 					<HiOutlineClipboardDocument size={20} />
 				</button>
-				<p className='mt-2 text-xs text-ink-500'>
+				{newCoupon.expires_at && (
+					<div className='mt-4'>
+						<p className='mb-2 text-xs font-semibold uppercase tracking-wider text-ink-500'>Vence en</p>
+						<CouponCountdown expiresAt={newCoupon.expires_at} variant='boxes' />
+					</div>
+				)}
+				<p className='mt-3 text-xs text-ink-500'>
 					{promoConditionsText({ ...newCoupon, valid_days: null })}
-					{vence ? ` Válido hasta el ${vence}.` : ''}
 				</p>
-				<button
-					type='button'
+				<Link
+					to='/tienda'
 					onClick={closeCoupon}
-					className='mt-5 w-full rounded-full bg-ink-900 py-3 text-sm font-semibold text-white hover:bg-ink-800'
+					className='mt-5 block w-full rounded-full bg-ink-900 py-3 text-sm font-semibold text-white hover:bg-ink-800'
 				>
-					Seguir comprando
-				</button>
+					Ir a comprar
+				</Link>
 			</Modal>
 		);
 	}
 
 	if (!open || !cfg?.enabled || session) return null;
 
-	const next = encodeURIComponent(pathname || '/');
 	const condiciones = promoConditionsText(cfg, { includeMax: false });
 
-	// El cupón es personal: se emite al crear la cuenta. El correo que deja acá
-	// llega precargado al registro, así sólo le falta nombre y contraseña.
-	const go = (e: React.FormEvent) => {
+	// Sin registro: el servidor emite el cupón para ese mail y se lo manda.
+	const go = async (e: React.FormEvent) => {
 		e.preventDefault();
-		setOpen(false);
 		const mail = email.trim();
-		navigate(`/registro?next=${next}${mail ? `&email=${encodeURIComponent(mail)}` : ''}`);
+		if (!mail) {
+			setError('Escribí tu correo para recibir el código.');
+			return;
+		}
+		setSending(true);
+		setError('');
+		const r = await claimWelcomeByEmail(mail);
+		setSending(false);
+		if (!r.ok) {
+			setError(r.error);
+			return;
+		}
+		setMailed(r.mailed);
+		setOpen(false);
+		setNewCoupon(r.coupon);
 	};
 
 	return (
 		<Modal onClose={dismiss} label={cfg.title} dark>
-			<p className='text-sm font-bold tracking-[0.2em] text-white/90'>RF STORE</p>
+			<img
+				src='/img/img-docs/logonegrorf.jpg'
+				alt='RF Store'
+				className='mx-auto h-14 w-14 rounded-xl'
+			/>
 			<h2 className='mt-3 text-lg font-bold text-white'>{cfg.title}</h2>
 			<p className='mt-1 text-5xl font-extrabold tracking-tight text-white'>
 				{cfg.percent}% OFF
@@ -174,14 +204,17 @@ export const SignupPromoPopup = () => {
 					onChange={e => setEmail(e.target.value)}
 					placeholder='Tu correo electrónico'
 					autoComplete='email'
+					required
 					className='w-full rounded-lg bg-white px-4 py-3 text-sm text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-brand-400'
 				/>
 				<button
 					type='submit'
-					className='w-full rounded-lg bg-brand-600 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-500'
+					disabled={sending}
+					className='w-full rounded-lg bg-brand-600 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-500 disabled:opacity-60'
 				>
-					Quiero mi descuento
+					{sending ? 'Generando tu código…' : 'Quiero mi descuento'}
 				</button>
+				{error && <p className='text-xs font-medium text-rose-300'>{error}</p>}
 			</form>
 			<p className='mt-3 text-xs text-white/60'>{condiciones}</p>
 			<button

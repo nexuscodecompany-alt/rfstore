@@ -6,6 +6,7 @@ import {
 	getSignupPromoConfig,
 	saveSignupPromoConfig,
 	promoConditionsText,
+	promoValidHours,
 	type PromoPaymentMethod,
 	type SignupPromoConfig,
 } from '../../actions/signupPromo';
@@ -81,12 +82,12 @@ export const SignupPromoConfigSection = () => {
 			<div className='space-y-4 rounded-2xl border border-ink-200/70 bg-white p-5 shadow-soft'>
 				<div className='flex flex-wrap items-start justify-between gap-3'>
 					<div>
-						<h2 className='font-bold text-ink-900'>Cupón por registrarse</h2>
+						<h2 className='font-bold text-ink-900'>Cupón de bienvenida</h2>
 						<p className='max-w-2xl text-sm text-ink-500'>
-							A los segundos de entrar a la tienda aparece un aviso invitando a crear la
-							cuenta. Cada cuenta nueva recibe un cupón <b>personal, de un solo uso</b>,
-							válido sólo en su <b>primera compra</b>. Se lo mostramos al registrarse y se
-							lo sugerimos en el checkout.
+							A los segundos de entrar a la tienda aparece un aviso: el cliente deja su
+							mail (sin registrarse) y ahí mismo ve su código con la cuenta regresiva;
+							además se lo mandamos por mail. Un cupón por mail, de <b>un solo uso</b>,
+							válido sólo en su <b>primera compra</b>. Se lo sugerimos en el checkout.
 						</p>
 					</div>
 					<label className='flex cursor-pointer items-center gap-2 text-sm font-semibold'>
@@ -121,13 +122,13 @@ export const SignupPromoConfigSection = () => {
 							className='input-base'
 						/>
 					</Field>
-					<Field label='El cupón vence a los (días)'>
+					<Field label='Vence a las (horas, 0 = no vence)'>
 						<input
 							type='number'
-							min={1}
-							max={365}
-							value={cfg.valid_days}
-							onChange={e => set('valid_days', Number(e.target.value))}
+							min={0}
+							max={8760}
+							value={promoValidHours(cfg)}
+							onChange={e => set('valid_hours', Number(e.target.value))}
 							className='input-base'
 						/>
 					</Field>
@@ -227,6 +228,7 @@ export const SignupPromoConfigSection = () => {
 						{cfg.start_from
 							? `Reciben cupón las cuentas creadas desde el ${new Date(cfg.start_from).toLocaleDateString('es-UY')}.`
 							: 'Al prenderla, sólo las cuentas que se creen desde ese momento reciben cupón.'}
+						{' Por mail desde el popup: cualquiera que todavía no haya comprado.'}
 						{stats && ` · Emitidos: ${stats.emitted} · Usados: ${stats.used}`}
 					</p>
 					<button
@@ -239,6 +241,84 @@ export const SignupPromoConfigSection = () => {
 				</div>
 			</div>
 
+			<WelcomeLeads />
+		</div>
+	);
+};
+
+/** Contactos que dejaron el mail en el popup (leads para el dueño). */
+const WelcomeLeads = () => {
+	const { data: leads = [], isLoading } = useQuery({
+		queryKey: ['welcome-leads'],
+		queryFn: async () => {
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			const { data, error } = await (supabase as any)
+				.from('coupons')
+				.select('email, code, created_at, used_count')
+				.eq('kind', 'welcome')
+				.not('email', 'is', null)
+				.order('created_at', { ascending: false })
+				.limit(2000);
+			if (error) throw new Error(error.message);
+			return (data ?? []) as { email: string; code: string; created_at: string; used_count: number }[];
+		},
+	});
+
+	const copiar = () => {
+		navigator.clipboard?.writeText(leads.map(l => l.email).join('\n')).then(
+			() => toast.success(`${leads.length} mails copiados`),
+			() => toast.error('No se pudo copiar')
+		);
+	};
+
+	return (
+		<div className='space-y-3 rounded-2xl border border-ink-200/70 bg-white p-5 shadow-soft'>
+			<div className='flex flex-wrap items-center justify-between gap-3'>
+				<div>
+					<h2 className='font-bold text-ink-900'>Contactos del popup ({leads.length})</h2>
+					<p className='text-sm text-ink-500'>
+						Los mails que pidieron el cupón de bienvenida, aunque no hayan comprado.
+					</p>
+				</div>
+				{leads.length > 0 && (
+					<button
+						onClick={copiar}
+						className='rounded-lg border border-ink-200 px-3 py-1.5 text-sm font-semibold text-ink-700 hover:bg-ink-50'
+					>
+						Copiar todos los mails
+					</button>
+				)}
+			</div>
+			{isLoading ? (
+				<p className='text-sm text-ink-400'>Cargando…</p>
+			) : leads.length === 0 ? (
+				<p className='text-sm text-ink-400'>Todavía nadie dejó su mail.</p>
+			) : (
+				<div className='max-h-80 overflow-auto rounded-lg border border-ink-100'>
+					<table className='w-full text-sm'>
+						<thead className='sticky top-0 bg-ink-50 text-left text-xs text-ink-500'>
+							<tr>
+								<th className='px-3 py-2 font-medium'>Mail</th>
+								<th className='px-3 py-2 font-medium'>Código</th>
+								<th className='px-3 py-2 font-medium'>Fecha</th>
+								<th className='px-3 py-2 font-medium'>Compró</th>
+							</tr>
+						</thead>
+						<tbody>
+							{leads.map(l => (
+								<tr key={l.code} className='border-t border-ink-100'>
+									<td className='px-3 py-1.5'>{l.email}</td>
+									<td className='px-3 py-1.5 font-mono text-xs'>{l.code}</td>
+									<td className='px-3 py-1.5 text-ink-500'>
+										{new Date(l.created_at).toLocaleString('es-UY', { dateStyle: 'short', timeStyle: 'short' })}
+									</td>
+									<td className='px-3 py-1.5'>{l.used_count > 0 ? 'Sí' : '—'}</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
+			)}
 		</div>
 	);
 };

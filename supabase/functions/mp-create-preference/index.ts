@@ -270,39 +270,40 @@ Deno.serve(async req => {
 			});
 			saleByKey.set(key, Number(sp) || 0);
 		}
-		// Descuento de EXTRAS (configurable en el panel): lo decide rf_cart_lines, la
-		// misma función que usa place_cdr_order. Sólo baja el precio de un ítem
-		// marcado is_extra si ese producto ES un extra de lo que lleva el carrito.
-		const extraPriceByVariant = new Map<string, number>();
-		if (body.items.some(it => it.is_extra === true)) {
+		// Descuento POR SUMAR PRODUCTOS (configurable en el panel): lo decide
+		// rf_cart_lines, la misma función que usa place_cdr_order. Con 2+ productos
+		// distintos, todos menos el más caro llevan el %.
+		const bundlePriceByVariant = new Map<string, number>();
+		{
 			const { data: lines, error: linesErr } = await supabaseAdmin.rpc('rf_cart_lines', {
 				p_items: body.items.map(it => ({ variant_id: it.variant_id, quantity: it.quantity, is_extra: it.is_extra === true, extra_source: it.extra_source ?? null })),
 			});
 			// Si no se pudo calcular, NO se cobra un total distinto al que vio el cliente.
-			if (linesErr) return new Response(JSON.stringify({ error: 'No pudimos calcular el precio de los extras. Probá de nuevo.' }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+			if (linesErr) return new Response(JSON.stringify({ error: 'No pudimos calcular el precio del carrito. Probá de nuevo.' }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 			for (const l of ((lines ?? []) as any[])) {
-				if (Number(l.extra_discount_percent) > 0 && Number(l.price) > 0) extraPriceByVariant.set(l.variant_id, Number(l.price));
+				if (Number(l.extra_discount_percent) > 0 && Number(l.price) > 0) bundlePriceByVariant.set(l.variant_id, Number(l.price));
 			}
 		}
-		const lineTotals = body.items.map(it => {
+		const buildLines = (withBundle: boolean) => body.items.map(it => {
 			const sp = saleByKey.get(priceKeyByVariant.get(it.variant_id) ?? '') ?? 0;
-			const extraPrice = it.is_extra === true ? extraPriceByVariant.get(it.variant_id) : undefined;
-			const unitFinal = extraPrice ?? (sp > 0 ? sp : Number(Number(it.unit_price_usd).toFixed(2)));
+			const bundlePrice = withBundle ? bundlePriceByVariant.get(it.variant_id) : undefined;
+			const unitFinal = bundlePrice ?? (sp > 0 ? sp : Number(Number(it.unit_price_usd).toFixed(2)));
 			return { ...it, unit_final_usd: unitFinal, line_total: unitFinal * it.quantity };
 		});
-		const subtotal = lineTotals.reduce((acc, l) => acc + l.line_total, 0);
+		let lineTotals = buildLines(true);
+		let subtotal = lineTotals.reduce((acc, l) => acc + l.line_total, 0);
 
 		// El envío sale SIEMPRE del departamento (rf_shipping_quote, la misma regla
 		// que usa place_cdr_order para transferencia/depósito). shipping_zone y
 		// shipping_cost_usd del cliente se ignoran.
-		const { data: quote, error: quoteErr } = await supabaseAdmin.rpc('rf_shipping_quote', {
+		let { data: quote, error: quoteErr } = await supabaseAdmin.rpc('rf_shipping_quote', {
 			p_department: body.shipping_department || body.address?.state || '',
 			p_subtotal: subtotal,
 		});
 		if (quoteErr || !quote) return new Response(JSON.stringify({ error: quoteErr?.message ?? 'Elegí el departamento de destino' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 		const shippingZone: string = (quote as any).zone;
 		const shippingDepartment: string = (quote as any).department;
-		const shippingBase = Number((quote as any).shipping_usd) || 0;
+		let shippingBase = Number((quote as any).shipping_usd) || 0;
 		if ((shippingZone === 'montevideo' || shippingZone === 'canelones') && !String(body.shipping_barrio ?? '').trim()) {
 			return new Response(JSON.stringify({ error: 'Ingresá tu barrio' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 		}
@@ -317,7 +318,19 @@ Deno.serve(async req => {
 			// Con el JWT del cliente (no service role): así apply_coupon sabe QUIÉN
 			// compra y los cupones personales (bienvenida, carrito abandonado) validan.
 			const { data: cres } = await supabaseUser.rpc('apply_coupon', { p_code: body.coupon_code, p_items: couponItems, p_subtotal: subtotal, p_shipping: shippingBase, p_payment_method: 'mercadopago' });
-			if (cres && (cres as any).valid) { couponValid = true; couponDiscount = Number((cres as any).discount_usd) || 0; couponFree = (cres as any).free_shipping === true; couponId = (cres as any).coupon_id; couponCodeNorm = (cres as any).code ?? null; }
+			if (cres && (cres as any).valid) {
+				couponValid = true; couponDiscount = Number((cres as any).discount_usd) || 0; couponFree = (cres as any).free_shipping === true; couponId = (cres as any).coupon_id; couponCodeNorm = (cres as any).code ?? null;
+				// No se acumulan: ganó el cupón (apply_coupon ya comparó), los
+				// productos van a precio de lista y el envío se recalcula con ese subtotal.
+				lineTotals = buildLines(false);
+				subtotal = lineTotals.reduce((acc, l) => acc + l.line_total, 0);
+				({ data: quote, error: quoteErr } = await supabaseAdmin.rpc('rf_shipping_quote', {
+					p_department: body.shipping_department || body.address?.state || '',
+					p_subtotal: subtotal,
+				}));
+				if (quoteErr || !quote) return new Response(JSON.stringify({ error: quoteErr?.message ?? 'Elegí el departamento de destino' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+				shippingBase = Number((quote as any).shipping_usd) || 0;
+			}
 			else if (cres && (cres as any).reason) {
 				// No se ignora en silencio: si el cliente puso un cupón que no aplica,
 				// tiene que enterarse ANTES de pagar y no cobrarle un total distinto.

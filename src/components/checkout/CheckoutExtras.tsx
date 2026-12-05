@@ -49,6 +49,9 @@ export const CheckoutExtras = ({
 		maxPct > 0
 			? `Sumá a tu compra con ${mismoPct ? '' : 'hasta '}${maxPct}% de descuento`
 			: 'Sumá a tu compra';
+	// Regla del servidor (rf_cart_lines): con 2+ productos distintos todos llevan
+	// el % menos el más caro; y no se acumula con cupones (gana el mayor).
+	const subtitulo = 'El producto más caro del carrito no tiene descuento. No se acumula con cupones.';
 
 	const add = (e: (typeof extras)[number]) => {
 		addItem({
@@ -82,7 +85,7 @@ export const CheckoutExtras = ({
 				<h3 className='mb-2 text-sm font-semibold text-brand-900'>{titulo}</h3>
 				{maxPct > 0 && (
 					<p className='-mt-1 mb-2 text-[11px] font-medium text-emerald-700'>
-						Agregalos ahora y pagás menos que comprándolos sueltos.
+						{subtitulo}
 					</p>
 				)}
 				<ul className='space-y-2'>
@@ -165,7 +168,7 @@ export const CheckoutExtras = ({
 					<h3 className='text-[15px] font-bold leading-tight'>{titulo}</h3>
 					<p className='text-[11.5px] leading-tight text-white/80'>
 						{maxPct > 0
-							? 'Agregalos ahora y pagás menos que comprándolos sueltos'
+							? subtitulo
 							: 'Los que más se llevan con lo que elegiste'}
 					</p>
 				</div>

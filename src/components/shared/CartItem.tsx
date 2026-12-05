@@ -93,7 +93,7 @@ export const CartItem = ({ item }: Props) => {
 									{formatMoney(item.price)}
 								</p>
 								<p className='text-[10px] font-semibold text-emerald-700'>
-									-{item.extraDiscountPercent}% por sumarlo
+									-{Number((item.extraDiscountPercent ?? 0).toFixed(1))}% por sumarlo
 								</p>
 							</>
 						) : (

@@ -11,6 +11,8 @@ interface CheckoutSummary {
 	couponCode: string | null;
 	// Total real a pagar (subtotal + envío - descuento). null = no calculado aún.
 	grandTotalUsd: number | null;
+	/** Hay cupón aplicado: ganó al descuento por sumar productos (no se acumulan). */
+	couponActive?: boolean;
 }
 
 interface CheckoutShippingState extends CheckoutSummary {
@@ -26,6 +28,7 @@ const EMPTY_SUMMARY: CheckoutSummary = {
 	discountUsd: 0,
 	couponCode: null,
 	grandTotalUsd: null,
+	couponActive: false,
 };
 
 export const useCheckoutShippingStore = create<CheckoutShippingState>(set => ({

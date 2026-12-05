@@ -8,12 +8,18 @@ import { CheckoutExtras } from '../checkout/CheckoutExtras';
 import { useCartStore } from '../../store/cart.store';
 import { usePaymentsEnabled } from '../../hooks';
 import { canBuyOnline } from '../../helpers';
+import { useCartPriceSync } from '../../hooks/useCartPriceSync';
+import { bundleSummary } from '../../helpers/bundleDiscount';
+import { formatMoney } from '../../helpers';
 
 export const Cart = () => {
 	const closeSheet = useGlobalStore(state => state.closeSheet);
+	// El descuento de los adicionales lo decide el servidor (va a lo más barato).
+	useCartPriceSync();
 
 	const cartItems = useCartStore(state => state.items);
 	const cleanCart = useCartStore(state => state.cleanCart);
+	const bundle = bundleSummary(cartItems);
 	const totalItemsInCart = useCartStore(
 		state => state.totalItemsInCart
 	);
@@ -64,6 +70,25 @@ export const Cart = () => {
 
 					{/* BOTONES ACCIÓN */}
 					<div className='mt-4 p-7'>
+						{/* Resumen: el descuento por sumar productos se ve antes de ir a pagar. */}
+						<div className='mb-4 space-y-1 text-sm'>
+							{bundle.bundleUsd > 0 && (
+								<>
+									<div className='flex justify-between text-gray-600'>
+										<span>Subtotal</span>
+										<span>{formatMoney(bundle.listSubtotal)}</span>
+									</div>
+									<div className='flex justify-between text-emerald-700'>
+										<span>Descuento por sumar productos ({bundle.bundlePct}%)</span>
+										<span>- {formatMoney(bundle.bundleUsd)}</span>
+									</div>
+								</>
+							)}
+							<div className='flex justify-between font-semibold'>
+								<span>Total productos</span>
+								<span>{formatMoney(bundle.subtotal)}</span>
+							</div>
+						</div>
 						<Link
 							to='/checkout'
 							onClick={closeSheet}
