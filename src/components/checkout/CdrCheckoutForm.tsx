@@ -719,9 +719,9 @@ export const CdrCheckoutForm = () => {
 						</p>
 						{discountUsd > 0 && (
 							<p className='mt-2 text-sm font-semibold text-emerald-800'>
-								Ahorrás {formatPrice(discountUsd)} — pagás{' '}
-								{formatPrice(grandTotalUsd)} en vez de{' '}
-								{formatPrice(bundle.listSubtotal + effectiveShippingUsd)}
+								Ahorrás {formatMoney(discountUsd)} — pagás{' '}
+								{formatMoney(grandTotalUsd)} en vez de{' '}
+								{formatMoney(bundle.listSubtotal + effectiveShippingUsd)}
 							</p>
 						)}
 						{recuperado.expiresAt && (
@@ -1286,7 +1286,7 @@ export const CdrCheckoutForm = () => {
 						<div className='flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-md p-2.5'>
 							<p className='text-sm text-emerald-800'>
 								Cupón <b>{coupon.code}</b> aplicado
-								{couponFreeShipping ? ' — envío gratis' : discountUsd > 0 ? ` — ${formatPrice(discountUsd)} off` : ''}
+								{couponFreeShipping ? ' — envío gratis' : discountUsd > 0 ? ` — ${formatMoney(discountUsd)} off` : ''}
 							</p>
 							<button type='button' onClick={removeCoupon} className='text-xs font-semibold text-rose-600 hover:text-rose-800'>Quitar</button>
 						</div>
