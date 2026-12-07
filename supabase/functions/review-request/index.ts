@@ -44,6 +44,7 @@ const REPLY_TO = Deno.env.get('REVIEWS_REPLY_TO') ?? 'ventas@rfstore.uy';
 // Siempre con www: es el dominio canónico del sitio.
 const SITE_URL = 'https://www.rfstore.uy';
 const LINK_VALID_DAYS = 60;
+const CRON_SECRET = Deno.env.get('REVIEW_CRON_SECRET') ?? '';
 
 const admin = createClient(SUPABASE_URL, SERVICE_ROLE, {
 	auth: { persistSession: false, autoRefreshToken: false },
@@ -97,6 +98,10 @@ function jwtRole(authHeader: string): string | null {
 async function authorize(req: Request): Promise<'service' | 'admin' | null> {
 	const auth = req.headers.get('Authorization') ?? '';
 	if (jwtRole(auth) === 'service_role') return 'service';
+	// El cron (review_request_tick) manda la anon key + este secreto propio
+	// (Vault 'review_cron_secret' = REVIEW_CRON_SECRET). Sin esto daba 403 siempre.
+	const cron = req.headers.get('x-cron-secret') ?? '';
+	if (CRON_SECRET && cron.length === CRON_SECRET.length && cron === CRON_SECRET) return 'service';
 	if (!ANON) return null;
 	const asUser = createClient(SUPABASE_URL, ANON, {
 		global: { headers: { Authorization: auth } },

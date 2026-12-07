@@ -18,6 +18,7 @@ import { FaWhatsapp } from 'react-icons/fa';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useOrderAdmin } from '../../hooks';
 import { OrderInvoicePanel } from '../../components/dashboard/orders/OrderInvoicePanel';
+import { DeriShipmentPanel } from '../../components/dashboard/orders/DeriShipmentPanel';
 import {
 	updateOrderMlCosts,
 	updatePackMlCosts,
@@ -476,6 +477,8 @@ export const DashboardOrderPage = () => {
 					</div>
 
 					<OrderInvoicePanel orderId={order.id} channel={order.channel} />
+
+					<DeriShipmentPanel orderId={order.id} channel={order.channel} paymentStatus={order.paymentStatus} />
 
 					{/* Factura con RUT: los datos que hay que poner en el comprobante. */}
 					{order.invoice && (

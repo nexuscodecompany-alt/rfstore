@@ -6,6 +6,7 @@ import { DEFAULT_SHIPPING_RATES, ShippingRates } from '../../constants/shipping'
 import { updateShippingRates } from '../../actions';
 import { useShippingRates } from '../../hooks';
 import { Loader } from '../../components/shared/Loader';
+import { DeriConfigSection } from '../../components/dashboard/DeriConfigSection';
 
 const inputCls =
 	'w-24 rounded-lg border border-ink-200 px-2 py-1.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-300';
@@ -147,6 +148,8 @@ export const DashboardShippingPage = () => {
 			>
 				{save.isPending ? 'Guardando…' : 'Guardar cambios'}
 			</button>
+
+			<DeriConfigSection />
 		</div>
 	);
 };

@@ -3,6 +3,53 @@ import { useOrder } from '../hooks';
 import { Loader } from '../components/shared/Loader';
 import { IoChevronBack } from 'react-icons/io5';
 import { formatDateLong, formatPrice } from '../helpers';
+import { useQuery } from '@tanstack/react-query';
+import { HiOutlineTruck } from 'react-icons/hi2';
+import { deriStatusClass, getOrderTracking } from '../actions/deri';
+
+/** Seguimiento del envío (Deri): sólo aparece cuando el envío ya se generó. */
+const OrderTracking = ({ orderId }: { orderId: number }) => {
+	const { data: t } = useQuery({
+		queryKey: ['order-tracking', orderId],
+		queryFn: () => getOrderTracking(orderId),
+	});
+	if (!t?.tracking_url) return null;
+	const fecha = (s: string | null) =>
+		s ? new Date(s).toLocaleDateString('es-UY', { weekday: 'short', day: 'numeric', month: 'short' }) : null;
+	const desde = fecha(t.delivery_start);
+	const hasta = fecha(t.delivery_end);
+	return (
+		<div className='mt-8 flex flex-col gap-3 rounded-2xl border border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between'>
+			<div className='flex items-start gap-3'>
+				<HiOutlineTruck size={26} className='mt-0.5 shrink-0' />
+				<div>
+					<p className='font-semibold'>
+						Seguimiento del envío{' '}
+						{t.status_name && (
+							<span className={`ml-1 rounded-full px-2 py-0.5 text-xs font-semibold ${deriStatusClass(t.status_id)}`}>
+								{t.status_name}
+							</span>
+						)}
+					</p>
+					{desde && hasta && (
+						<p className='text-sm text-slate-600'>
+							Entrega prevista: {desde === hasta ? desde : `entre ${desde} y ${hasta}`}
+						</p>
+					)}
+					{t.tracking_code && <p className='text-xs text-slate-500'>Código: {t.tracking_code}</p>}
+				</div>
+			</div>
+			<a
+				href={t.tracking_url}
+				target='_blank'
+				rel='noreferrer'
+				className='rounded-full bg-black px-5 py-2 text-center text-sm font-semibold text-white hover:bg-stone-800'
+			>
+				Seguir mi envío
+			</a>
+		</div>
+	);
+};
 
 const tableHeaders = ['Producto', 'Cantidad', 'Total'];
 
@@ -34,6 +81,8 @@ export const OrderUserPage = () => {
 				<div></div>
 				<div></div>
 			</div>
+
+			<OrderTracking orderId={Number(id)} />
 
 			<div className='flex flex-col mt-10 mb-5 gap-10 overflow-x-auto'>
 				<table className='text-sm w-full caption-bottom'>
