@@ -11,7 +11,7 @@
 // freno de 5 cupones nuevos por IP por hora. Usarlo exige igual iniciar sesión
 // y apply_coupon vuelve a chequear "primera compra" contra la cuenta que compra.
 //
-// Body: { email }
+// Body: { email, anon_id? }  (anon_id = id del carrito de visitante, rf_cart_anon_id)
 // Deploy: --no-verify-jwt (la llama la web sin sesión).
 // Env: RESEND_API_KEY, FROM_EMAIL, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
@@ -132,9 +132,12 @@ Deno.serve(async req => {
 	if (req.method !== 'POST') return json({ ok: false, error: 'Método no permitido' }, 405);
 
 	let email = '';
+	let anonId: string | null = null;
 	try {
 		const body = await req.json();
 		email = String(body?.email ?? '').trim().toLowerCase();
+		const a = String(body?.anon_id ?? '').trim();
+		anonId = /^[0-9a-fA-F-]{36}$/.test(a) ? a : null;
 	} catch {
 		return json({ ok: false, error: 'Pedido inválido' }, 400);
 	}
@@ -153,6 +156,13 @@ Deno.serve(async req => {
 	const res = data as any;
 	if (!res?.ok) {
 		return json({ ok: false, reason: res?.reason, error: MENSAJES[res?.reason] ?? 'No pudimos generar tu cupón.' });
+	}
+
+	// Asocia el mail al carrito de este visitante (y a los que arme después):
+	// así le llega el aviso de carrito abandonado aunque no tenga cuenta.
+	if (anonId) {
+		const { error: linkErr } = await admin.rpc('link_visitor_email', { p_anon_id: anonId, p_email: email });
+		if (linkErr) console.error('link_visitor_email', linkErr.message);
 	}
 
 	// Mail sólo la primera vez: si vuelve a pedir, ya lo tiene en pantalla.

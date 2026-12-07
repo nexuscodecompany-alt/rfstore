@@ -27,6 +27,7 @@ import {
 import { getAppSettings, updateAppSetting } from '../../actions';
 import { Loader } from '../../components/shared/Loader';
 import { NumInput } from '../../components/dashboard/NumInput';
+import { ReviewRequestsSection } from '../../components/dashboard/ReviewRequestsSection';
 
 /**
  * Reseñas de clientes: moderación + configuración del mail automático.
@@ -35,7 +36,7 @@ import { NumInput } from '../../components/dashboard/NumInput';
  * resto aprobado aparece si tiene al menos `min_rating_home` estrellas.
  */
 
-type Tab = 'moderar' | 'config';
+type Tab = 'moderar' | 'pedidos' | 'config';
 type Filtro = ReviewStatus | 'all';
 
 const FILTROS: [Filtro, string][] = [
@@ -78,6 +79,7 @@ export const DashboardReviewsPage = () => {
 				{(
 					[
 						['moderar', 'Moderar'],
+						['pedidos', 'Pedidos de reseña'],
 						['config', 'Mail automático'],
 					] as [Tab, string][]
 				).map(([key, label]) => (
@@ -95,7 +97,7 @@ export const DashboardReviewsPage = () => {
 				))}
 			</div>
 
-			{tab === 'moderar' ? <ModerationSection /> : <ConfigSection />}
+			{tab === 'moderar' ? <ModerationSection /> : tab === 'pedidos' ? <ReviewRequestsSection /> : <ConfigSection />}
 		</div>
 	);
 };

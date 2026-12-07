@@ -32,11 +32,13 @@ export interface EmailCampaign {
 	sent_count: number;
 	failed_count: number;
 	last_error: string | null;
+	/** null = todos los registrados; con mails = sólo esos. */
+	recipient_emails: string[] | null;
 }
 
 export type CampaignInput = Pick<
 	EmailCampaign,
-	'subject' | 'preheader' | 'body' | 'cta_text' | 'cta_url' | 'image_url'
+	'subject' | 'preheader' | 'body' | 'cta_text' | 'cta_url' | 'image_url' | 'recipient_emails'
 >;
 
 export interface CampaignSendRow {
@@ -63,6 +65,7 @@ const clean = (c: CampaignInput): CampaignInput => ({
 	cta_text: c.cta_text?.trim() || null,
 	cta_url: c.cta_url?.trim() || null,
 	image_url: c.image_url?.trim() || null,
+	recipient_emails: c.recipient_emails && c.recipient_emails.length > 0 ? c.recipient_emails : null,
 });
 
 export const createCampaign = async (c: CampaignInput): Promise<EmailCampaign> => {
@@ -97,6 +100,31 @@ export const getRecipientCount = async (): Promise<number> => {
 	const { data, error } = await (supabase.rpc as any)('email_campaign_recipient_count');
 	if (error) throw new Error(error.message);
 	return Number(data ?? 0);
+};
+
+export interface AudienceMember {
+	email: string;
+	first_name: string | null;
+	full_name: string | null;
+}
+
+/** Todos los que pueden recibir una campaña (registrados, sin bajas ni internos). */
+export const getAudienceList = async (): Promise<AudienceMember[]> => {
+	const { data, error } = await (supabase.rpc as any)('email_campaign_audience_list');
+	if (error) throw new Error(error.message);
+	return (data ?? []) as AudienceMember[];
+};
+
+/** A quién se le mandó una campaña (todos los envíos, con su estado). */
+export const getCampaignSends = async (campaignId: string): Promise<CampaignSendRow[]> => {
+	const { data, error } = await (supabase as any)
+		.from('email_campaign_sends')
+		.select('id, email, status, error, sent_at')
+		.eq('campaign_id', campaignId)
+		.order('email')
+		.limit(5000);
+	if (error) throw new Error(error.message);
+	return (data ?? []) as CampaignSendRow[];
 };
 
 /** Fallidos y omitidos de una campaña (para mostrar el motivo). */

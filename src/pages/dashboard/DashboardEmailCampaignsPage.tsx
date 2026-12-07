@@ -9,7 +9,9 @@ import {
 import {
 	createCampaign,
 	deleteCampaign,
+	getAudienceList,
 	getCampaignProblems,
+	getCampaignSends,
 	getCampaigns,
 	getRecipientCount,
 	previewCampaign,
@@ -29,6 +31,7 @@ const EMPTY: CampaignInput = {
 	cta_text: 'Ver en la tienda',
 	cta_url: 'https://www.rfstore.uy/tienda',
 	image_url: '',
+	recipient_emails: null,
 };
 
 const statusLabel: Record<CampaignStatus, { t: string; cls: string }> = {
@@ -56,12 +59,15 @@ const toInput = (c: EmailCampaign): CampaignInput => ({
 	cta_text: c.cta_text ?? '',
 	cta_url: c.cta_url ?? '',
 	image_url: c.image_url ?? '',
+	recipient_emails: c.recipient_emails ?? null,
 });
+
+const listKey = (l: string[] | null | undefined) => [...(l ?? [])].sort().join('|');
 
 const sameContent = (a: CampaignInput, b: CampaignInput) =>
 	(['subject', 'preheader', 'body', 'cta_text', 'cta_url', 'image_url'] as const).every(
 		k => (a[k] ?? '').trim() === (b[k] ?? '').trim()
-	);
+	) && listKey(a.recipient_emails) === listKey(b.recipient_emails);
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
@@ -73,6 +79,7 @@ export const DashboardEmailCampaignsPage = () => {
 	const [confirmOpen, setConfirmOpen] = useState(false);
 	const [running, setRunning] = useState<string | null>(null);
 	const [problemsOf, setProblemsOf] = useState<string | null>(null);
+	const [sendsOf, setSendsOf] = useState<string | null>(null);
 	const alive = useRef(true);
 	useEffect(() => {
 		alive.current = true;
@@ -229,14 +236,20 @@ export const DashboardEmailCampaignsPage = () => {
 		}
 	};
 
+	// Con destinatarios elegidos, se manda sólo a esos (el servidor vuelve a
+	// contar y frena si el número no coincide).
+	const elegidos = form.recipient_emails ?? [];
+	const sendCount = elegidos.length > 0 ? elegidos.length : (recipientCount ?? 0);
+
 	const confirmSendAll = async () => {
 		setConfirmOpen(false);
 		if (!editingId || recipientCount == null) return;
-		await runSend(editingId, { expectedCount: recipientCount });
+		await runSend(editingId, { expectedCount: sendCount });
 	};
 
+	const eligiendoSinNadie = form.recipient_emails !== null && elegidos.length === 0;
 	const canSendAll =
-		!!current && current.status === 'draft' && !dirty && !running && (recipientCount ?? 0) > 0;
+		!!current && current.status === 'draft' && !dirty && !running && sendCount > 0 && !eligiendoSinNadie;
 
 	return (
 		<div className='max-w-6xl space-y-6'>
@@ -245,7 +258,7 @@ export const DashboardEmailCampaignsPage = () => {
 					<HiOutlineEnvelope className='text-brand-600' /> Mails a clientes
 				</h1>
 				<p className='text-sm text-ink-500'>
-					Armá un mail y mandáselo a todos los usuarios registrados en la web. Cada
+					Armá un mail y mandáselo a todos los usuarios registrados en la web o sólo a los que elijas. Cada
 					persona lo recibe por separado, con su nombre y un link para darse de baja.
 				</p>
 			</div>
@@ -374,22 +387,22 @@ export const DashboardEmailCampaignsPage = () => {
 
 						{(!current || current.status === 'draft') && (
 							<div className='rounded-xl bg-ink-50 p-3'>
-								<p className='mb-2 text-sm text-ink-700'>
-									Destinatarios:{' '}
-									<b>{loadingCount ? '…' : (recipientCount ?? 0)}</b> usuarios registrados
-									<span className='block text-xs text-ink-500'>
-										Sin cuentas internas, sin duplicados y sin quienes se dieron de baja.
-									</span>
-								</p>
+								<RecipientPicker
+									value={form.recipient_emails}
+									onChange={v => setForm(f => ({ ...f, recipient_emails: v }))}
+									total={loadingCount ? null : (recipientCount ?? 0)}
+								/>
 								<button
 									onClick={() => setConfirmOpen(true)}
 									disabled={!canSendAll}
-									className='inline-flex items-center gap-2 rounded-full bg-ink-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-black disabled:opacity-40'
+									className='mt-3 inline-flex items-center gap-2 rounded-full bg-ink-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-black disabled:opacity-40'
 								>
-									<HiOutlinePaperAirplane /> Enviar a todos ({recipientCount ?? 0})
+									<HiOutlinePaperAirplane />{' '}
+									{elegidos.length > 0 ? `Enviar a ${elegidos.length} elegido${elegidos.length === 1 ? '' : 's'}` : `Enviar a todos (${recipientCount ?? 0})`}
 								</button>
 								{!current && <p className='mt-2 text-xs text-ink-500'>Guardá el borrador para poder enviarlo.</p>}
 								{current && dirty && <p className='mt-2 text-xs text-amber-700'>Tenés cambios sin guardar.</p>}
+								{eligiendoSinNadie && <p className='mt-2 text-xs text-amber-700'>Marcá al menos un cliente.</p>}
 							</div>
 						)}
 
@@ -455,7 +468,17 @@ export const DashboardEmailCampaignsPage = () => {
 											</span>
 										</td>
 										<td className='p-2 text-xs'>
-											{c.status === 'draft' ? '—' : `${c.sent_count} / ${c.recipients_count}`}
+											{c.status === 'draft' ? (
+												c.recipient_emails?.length ? `${c.recipient_emails.length} elegidos` : '—'
+											) : (
+												<button
+													onClick={() => setSendsOf(sendsOf === c.id ? null : c.id)}
+													className='font-semibold text-brand-700 hover:underline'
+													title='Ver a quién le llegó'
+												>
+													{c.sent_count} / {c.recipients_count}
+												</button>
+											)}
 											{c.failed_count > 0 && (
 												<button
 													onClick={() => setProblemsOf(problemsOf === c.id ? null : c.id)}
@@ -509,6 +532,7 @@ export const DashboardEmailCampaignsPage = () => {
 							</tbody>
 						</table>
 						{problemsOf && <Problems campaignId={problemsOf} />}
+						{sendsOf && <Sends campaignId={sendsOf} onClose={() => setSendsOf(null)} />}
 					</div>
 				)}
 			</div>
@@ -521,7 +545,8 @@ export const DashboardEmailCampaignsPage = () => {
 							<HiOutlineExclamationTriangle className='text-amber-500' /> Confirmar envío
 						</h3>
 						<p className='text-sm text-ink-700'>
-							Vas a mandar <b>“{current.subject}”</b> a <b>{recipientCount} personas</b>. Una
+							Vas a mandar <b>“{current.subject}”</b> a <b>{sendCount} personas</b>
+							{elegidos.length > 0 ? ' (las que elegiste)' : ''}. Una
 							vez enviado no se puede deshacer ni editar.
 						</p>
 						{!current.last_test_at && (
@@ -541,7 +566,7 @@ export const DashboardEmailCampaignsPage = () => {
 								onClick={confirmSendAll}
 								className='rounded-full bg-ink-900 px-5 py-2 text-sm font-semibold text-white hover:bg-black'
 							>
-								Sí, enviar a {recipientCount}
+								Sí, enviar a {sendCount}
 							</button>
 						</div>
 					</div>
@@ -606,6 +631,151 @@ const Problems = ({ campaignId }: { campaignId: string }) => {
 					</li>
 				))}
 			</ul>
+		</div>
+	);
+};
+
+/** Destinatarios de una campaña: todos o una selección de clientes. */
+const RecipientPicker = ({
+	value,
+	onChange,
+	total,
+}: {
+	value: string[] | null;
+	onChange: (v: string[] | null) => void;
+	total: number | null;
+}) => {
+	const elegir = value !== null;
+	const [q, setQ] = useState('');
+	const { data: lista = [], isLoading } = useQuery({
+		queryKey: ['email-campaign-audience'],
+		queryFn: getAudienceList,
+		enabled: elegir,
+		staleTime: 60_000,
+	});
+	const sel = new Set(value ?? []);
+	const t = q.trim().toLowerCase();
+	const visibles = t
+		? lista.filter(m => m.email.includes(t) || (m.full_name ?? '').toLowerCase().includes(t))
+		: lista;
+	const toggle = (email: string) => {
+		const next = new Set(sel);
+		if (next.has(email)) next.delete(email);
+		else next.add(email);
+		onChange([...next]);
+	};
+
+	return (
+		<div className='space-y-2 text-sm text-ink-700'>
+			<p className='font-semibold'>Destinatarios</p>
+			<label className='flex items-center gap-2'>
+				<input type='radio' checked={!elegir} onChange={() => onChange(null)} className='accent-brand-600' />
+				Todos los registrados ({total ?? '…'})
+			</label>
+			<label className='flex items-center gap-2'>
+				<input type='radio' checked={elegir} onChange={() => onChange([])} className='accent-brand-600' />
+				Elegir clientes {elegir && <b>({sel.size} elegidos)</b>}
+			</label>
+			<p className='text-xs text-ink-500'>Sin cuentas internas, sin duplicados y sin quienes se dieron de baja.</p>
+			{elegir && (
+				<div className='rounded-lg border border-ink-200 bg-white'>
+					<div className='flex gap-2 border-b border-ink-100 p-2'>
+						<input
+							className='inp'
+							value={q}
+							onChange={e => setQ(e.target.value)}
+							placeholder='Buscar por nombre o mail'
+						/>
+						{visibles.length > 0 && (
+							<button
+								type='button'
+								onClick={() => onChange([...new Set([...sel, ...visibles.map(m => m.email)])])}
+								className='shrink-0 rounded-lg border border-ink-200 px-2 text-xs font-semibold hover:bg-ink-50'
+							>
+								Marcar {t ? 'estos' : 'todos'}
+							</button>
+						)}
+						{sel.size > 0 && (
+							<button
+								type='button'
+								onClick={() => onChange([])}
+								className='shrink-0 rounded-lg border border-ink-200 px-2 text-xs font-semibold hover:bg-ink-50'
+							>
+								Limpiar
+							</button>
+						)}
+					</div>
+					<ul className='max-h-64 overflow-auto p-1'>
+						{isLoading ? (
+							<li className='p-2 text-xs text-ink-400'>Cargando…</li>
+						) : visibles.length === 0 ? (
+							<li className='p-2 text-xs text-ink-400'>Nadie coincide con la búsqueda.</li>
+						) : (
+							visibles.map(m => (
+								<li key={m.email}>
+									<label className='flex cursor-pointer items-center gap-2 rounded px-2 py-1 hover:bg-ink-50'>
+										<input
+											type='checkbox'
+											checked={sel.has(m.email)}
+											onChange={() => toggle(m.email)}
+											className='accent-brand-600'
+										/>
+										<span className='truncate'>
+											{m.full_name && <span className='font-medium text-ink-900'>{m.full_name} · </span>}
+											<span className='text-ink-500'>{m.email}</span>
+										</span>
+									</label>
+								</li>
+							))
+						)}
+					</ul>
+				</div>
+			)}
+		</div>
+	);
+};
+
+/** A quién le llegó una campaña. */
+const Sends = ({ campaignId, onClose }: { campaignId: string; onClose: () => void }) => {
+	const { data = [], isLoading } = useQuery({
+		queryKey: ['email-campaign-sends', campaignId],
+		queryFn: () => getCampaignSends(campaignId),
+	});
+	const label: Record<string, string> = {
+		sent: 'Enviado',
+		failed: 'Error',
+		skipped: 'Omitido',
+		pending: 'En cola',
+		sending: 'Enviando',
+	};
+	return (
+		<div className='mt-3 rounded-xl border border-ink-200 bg-ink-50/50 p-3 text-xs'>
+			<div className='mb-2 flex items-center justify-between'>
+				<p className='font-semibold text-ink-800'>Destinatarios ({data.length})</p>
+				<button onClick={onClose} className='font-semibold text-ink-500 hover:text-ink-800'>
+					Cerrar
+				</button>
+			</div>
+			{isLoading ? (
+				<Loader />
+			) : (
+				<div className='max-h-80 overflow-auto'>
+					<table className='w-full'>
+						<tbody>
+							{data.map(r => (
+								<tr key={r.id} className='border-t border-ink-100'>
+									<td className='py-1 pr-3 font-mono'>{r.email}</td>
+									<td className={`py-1 pr-3 ${r.status === 'sent' ? 'text-emerald-700' : r.status === 'failed' ? 'text-rose-700' : 'text-ink-500'}`}>
+										{label[r.status] ?? r.status}
+										{r.error ? ` · ${r.error}` : ''}
+									</td>
+									<td className='py-1 text-ink-500'>{fmt(r.sent_at)}</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
+			)}
 		</div>
 	);
 };

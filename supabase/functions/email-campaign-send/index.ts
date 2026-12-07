@@ -12,7 +12,7 @@
 //   { action: 'test', campaign_id, to }
 //        -> manda la campaña GUARDADA a una sola dirección, con "[PRUEBA]" en el
 //           asunto. No queda en email_campaign_sends (no bloquea el envío real).
-//   { action: 'send', campaign_id, expected_count }
+//   { action: 'send', campaign_id, expected_count }  (respeta email_campaigns.recipient_emails: null = todos)
 //        -> manda a todos. La primera vez congela la lista de destinatarios
 //           (email_campaign_prepare) y exige que expected_count sea igual a la
 //           cantidad real: el botón del panel dice "Enviar a todos (N)" y N
@@ -316,9 +316,15 @@ Deno.serve(async req => {
 		if (campaign.status === 'sent') return json({ ok: true, done: true, remaining: 0, message: 'La campaña ya se envió' });
 
 		if (campaign.status === 'draft') {
-			// El número del botón tiene que coincidir con la lista real.
-			const { count, error: cErr } = await supabaseAdmin
-				.from('email_campaign_audience').select('email', { count: 'exact', head: true });
+			// El número del botón tiene que coincidir con la lista real. Si la
+			// campaña tiene destinatarios elegidos, sólo cuentan esos (y sólo si
+			// siguen en la audiencia: con cuenta y sin baja).
+			const elegidos: string[] = Array.isArray((campaign as any).recipient_emails)
+				? (campaign as any).recipient_emails.map((e: string) => String(e).trim().toLowerCase()).filter(Boolean)
+				: [];
+			let audQ = supabaseAdmin.from('email_campaign_audience').select('email', { count: 'exact', head: true });
+			if (elegidos.length > 0) audQ = audQ.in('email', elegidos);
+			const { count, error: cErr } = await audQ;
 			if (cErr) throw new Error(cErr.message);
 			if (Number(body?.expected_count) !== (count ?? 0)) {
 				return json({ error: `La cantidad de destinatarios cambió (ahora son ${count}). Revisá y confirmá de nuevo.`, count }, 409);

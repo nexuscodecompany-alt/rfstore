@@ -25,6 +25,7 @@
 //   { dry_run: true }        -> calcula candidatos y NO manda ni escribe nada
 //   { force: true }          -> corre aunque enabled=false (sólo admin/servicio)
 //   { preview: true, to }    -> manda un mail de EJEMPLO a `to`, sin tocar datos
+//   { order_id, resend? }    -> (admin) pide la reseña de ESA compra ya (resend: reenvía el mismo link)
 //
 // Env: RESEND_API_KEY, FROM_EMAIL, SITE_URL, REVIEWS_REPLY_TO (opcional),
 //      SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY
@@ -248,6 +249,51 @@ Deno.serve(async req => {
 			});
 			const envio = await enviarResend(destino, subject, html, text);
 			return json({ ok: !envio.error, preview: true, to: destino, subject, error: envio.error });
+		}
+
+		// --- A MANO: el admin le pide la reseña a una compra puntual ---
+		// No espera los N días ni mira start_from/dedupe. Sigue siendo una por
+		// compra: si ya se mandó, sólo con resend=true (mismo link).
+		if (body?.order_id != null) {
+			if (quien !== 'admin') return json({ ok: false, error: 'Sólo admin' }, 403);
+			const orderId = Number(body.order_id);
+			if (!Number.isInteger(orderId) || orderId <= 0) return json({ ok: false, error: 'order_id inválido' }, 400);
+			const { data: o } = await admin.from('orders')
+				.select('id, payment_status, customer_id, customers(full_name, email)')
+				.eq('id', orderId).maybeSingle();
+			if (!o) return json({ ok: false, error: 'Pedido no encontrado' }, 404);
+			if ((o as any).payment_status !== 'paid') return json({ ok: false, error: 'El pedido no está pagado' }, 400);
+			const cust = Array.isArray((o as any).customers) ? (o as any).customers[0] : (o as any).customers;
+			const email = String(cust?.email ?? '').trim().toLowerCase();
+			if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ ok: false, error: 'El cliente no tiene un mail válido' }, 400);
+
+			const { data: prev } = await admin.from('review_requests')
+				.select('id, token, status, sent_at').eq('order_id', orderId).maybeSingle();
+			if (prev?.status === 'sent' && body?.resend !== true) {
+				return json({ ok: false, already: true, sent_at: prev.sent_at, error: 'A este pedido ya se le pidió la reseña' }, 409);
+			}
+			let reqId: string; let token: string;
+			if (prev?.status === 'sent') {
+				reqId = prev.id; token = prev.token;
+			} else {
+				if (prev) await admin.from('review_requests').delete().eq('id', prev.id); // failed / skipped / pending
+				const { data: reserva, error: resErr } = await admin.from('review_requests').insert({
+					order_id: orderId, customer_id: (o as any).customer_id, email, status: 'pending', attempts: 1,
+				}).select('id, token').single();
+				if (resErr || !reserva) return json({ ok: false, error: `reserva: ${resErr?.message ?? 'sin fila'}` }, 500);
+				reqId = reserva.id; token = reserva.token;
+			}
+			const productos = await productosDeOrden(orderId);
+			const { subject, html, text } = renderMail({ nombre: primerNombre(cust?.full_name), productos, link: `${SITE_URL}/resena/${token}` });
+			const envio = await enviarResend(email, subject, html, text);
+			const ahora = new Date();
+			await admin.from('review_requests').update(envio.error
+				? { status: prev?.status === 'sent' ? 'sent' : 'failed', error: envio.error }
+				: {
+					status: 'sent', skip_reason: null, resend_id: envio.id ?? null, sent_at: ahora.toISOString(),
+					expires_at: new Date(ahora.getTime() + LINK_VALID_DAYS * 86_400_000).toISOString(), error: null,
+				}).eq('id', reqId);
+			return json({ ok: !envio.error, order_id: orderId, email, resent: prev?.status === 'sent', error: envio.error });
 		}
 
 		if (!cfg.enabled && !force) return json({ ok: true, skipped: 'reseñas apagadas' });

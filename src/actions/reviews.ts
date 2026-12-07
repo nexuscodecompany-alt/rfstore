@@ -245,6 +245,10 @@ export const invokeReviewRequest = async <T = Record<string, unknown>>(body: {
 	to?: string;
 	dry_run?: boolean;
 	force?: boolean;
+	/** Pedir la reseña de esta compra ya (admin). */
+	order_id?: number;
+	/** Reenviar si ya se había mandado (mismo link). */
+	resend?: boolean;
 }): Promise<T> => {
 	const {
 		data: { session },

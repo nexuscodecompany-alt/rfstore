@@ -1,4 +1,5 @@
 import { supabase } from '../supabase/client';
+import { getCartAnonId } from '../hooks/useCartTracking';
 
 /**
  * Promo de registro: "registrate y tenés X% en tu primera compra".
@@ -119,7 +120,9 @@ export const claimWelcomeByEmail = async (
 ): Promise<{ ok: true; coupon: WelcomeCoupon; mailed: boolean } | { ok: false; error: string }> => {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const { data, error } = await (supabase as any).functions.invoke('signup-promo-claim', {
-		body: { email },
+		// anon_id: el mismo id del carrito de visitante, para asociarle este mail
+		// (así le llega el aviso de carrito abandonado sin tener cuenta).
+		body: { email, anon_id: getCartAnonId() },
 	});
 	if (error || !data) return { ok: false, error: 'No pudimos generar tu cupón. Probá de nuevo.' };
 	if (!data.ok) return { ok: false, error: data.error ?? 'No pudimos generar tu cupón.' };
