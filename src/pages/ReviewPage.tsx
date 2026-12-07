@@ -61,6 +61,7 @@ export const ReviewPage = () => {
 	const [comment, setComment] = useState('');
 	const [productId, setProductId] = useState<string | null>(null);
 	const [archivos, setArchivos] = useState<Archivo[]>([]);
+	const [premio, setPremio] = useState<{ code: string; percent: number; expires_at: string } | null>(null);
 	const [enviando, setEnviando] = useState(false);
 	const [paso, setPaso] = useState('');
 	const [errorForm, setErrorForm] = useState('');
@@ -170,13 +171,14 @@ export const ReviewPage = () => {
 			const media: ReviewMedia[] = archivos
 				.map(a => ({ path: a.path ?? subidas.get(a.id) ?? '', type: a.kind }))
 				.filter(m => m.path);
-			await submitReview({
+			const res = await submitReview({
 				token,
 				rating,
 				comment: comment.trim(),
 				product_id: productId,
 				media,
 			});
+			setPremio(res?.coupon ?? null);
 			setListo(true);
 			window.scrollTo({ top: 0, behavior: 'smooth' });
 		} catch (e) {
@@ -224,6 +226,23 @@ export const ReviewPage = () => {
 				)}
 				<h1 className='text-2xl font-bold text-ink-900'>{titulo}</h1>
 				<p className='text-sm text-ink-500'>{texto}</p>
+				{listo && premio && (
+					<div className='w-full rounded-2xl border-2 border-dashed border-ink-900 p-5'>
+						<p className='text-sm font-semibold text-ink-900'>Tu regalo: {premio.percent}% OFF en tu próxima compra</p>
+						<p className='mt-2 font-mono text-2xl font-bold tracking-wider text-ink-900'>{premio.code}</p>
+						<button
+							type='button'
+							onClick={() => navigator.clipboard?.writeText(premio.code)}
+							className='mt-2 text-xs font-semibold underline'
+						>
+							Copiar código
+						</button>
+						<p className='mt-2 text-xs text-ink-500'>
+							Vale hasta el {new Date(premio.expires_at).toLocaleDateString('es-UY', { day: 'numeric', month: 'long' })}, una sola
+							vez y con tu cuenta. No acumulable. También te lo mandamos por mail.
+						</p>
+					</div>
+				)}
 				<Link
 					to='/tienda'
 					className='mt-2 rounded-full bg-black px-7 py-3.5 text-xs font-semibold uppercase tracking-widest text-white'
@@ -246,6 +265,11 @@ export const ReviewPage = () => {
 			<p className='mt-1 text-sm text-ink-500'>
 				Tu opinión ayuda a otros clientes a elegir. Te lleva un minuto.
 			</p>
+			{info.reward_percent ? (
+				<p className='mt-3 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900'>
+					🎁 Al enviarla te regalamos un <b>{info.reward_percent}% de descuento</b> para tu próxima compra.
+				</p>
+			) : null}
 
 			{/* Productos de la orden */}
 			{productos.length > 0 && (

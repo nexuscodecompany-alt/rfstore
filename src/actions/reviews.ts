@@ -78,6 +78,8 @@ export interface ReviewTokenInfo {
 	state: ReviewTokenState;
 	first_name?: string;
 	products?: { id: string; name: string; image: string | null }[];
+	/** % de descuento que recibe al enviarla (sólo si es su primera reseña). */
+	reward_percent?: number | null;
 }
 
 export const getReviewTokenInfo = (token: string) =>
@@ -140,7 +142,11 @@ export const submitReview = (input: {
 	comment: string;
 	product_id: string | null;
 	media: ReviewMedia[];
-}) => callReviewSubmit<{ ok: true }>({ action: 'submit', ...input });
+}) =>
+	callReviewSubmit<{ ok: true; coupon: { code: string; percent: number; expires_at: string } | null }>({
+		action: 'submit',
+		...input,
+	});
 
 /* ------------------------------------------------------------------ */
 /* Admin                                                               */
@@ -278,6 +284,10 @@ export interface ReviewsConfig {
 	home_limit: number;
 	dedupe_days: number;
 	exclude_emails: string[];
+	/** Cupón por la PRIMERA reseña, que se emite al enviarla. */
+	reward_enabled: boolean;
+	reward_percent: number;
+	reward_valid_days: number;
 }
 
 export const REVIEWS_CONFIG_DEFAULTS: ReviewsConfig = {
@@ -290,4 +300,15 @@ export const REVIEWS_CONFIG_DEFAULTS: ReviewsConfig = {
 	home_limit: 12,
 	dedupe_days: 30,
 	exclude_emails: [],
+	reward_enabled: true,
+	reward_percent: 5,
+	reward_valid_days: 30,
+};
+
+/** Cupón que le quedó al cliente por su primera reseña (si sigue vigente y sin usar). */
+export const getMyReviewCoupon = async (): Promise<{ code: string; percent: number; expires_at: string | null } | null> => {
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	const { data, error } = await (supabase.rpc as any)('get_my_review_coupon');
+	if (error || !data) return null;
+	return { code: data.code, percent: Number(data.percent) || 0, expires_at: data.expires_at ?? null };
 };

@@ -488,6 +488,43 @@ const ConfigSection = () => {
 					</Campo>
 				</div>
 
+				<div className='rounded-xl border border-emerald-200 bg-emerald-50/50 p-4'>
+					<label className='flex items-center gap-2 text-sm font-semibold text-ink-900'>
+						<input
+							type='checkbox'
+							checked={cfg.reward_enabled}
+							onChange={e => setCfg(c => ({ ...c, reward_enabled: e.target.checked }))}
+							className='h-4 w-4 accent-brand-600'
+						/>
+						Regalar un cupón por la primera reseña
+					</label>
+					<p className='mt-1 text-xs text-ink-500'>
+						Se emite apenas el cliente envía la reseña (sólo la primera vez), se lo mostramos en la pantalla y se lo
+						mandamos por mail. Personal, de un solo uso, con cualquier medio de pago y no acumulable. El mail de
+						reseña ya lo anuncia.
+					</p>
+					{cfg.reward_enabled && (
+						<div className='mt-3 grid grid-cols-2 gap-4 sm:max-w-md'>
+							<Campo label='Descuento (%)'>
+								<NumInput
+									className='w-full rounded-lg border border-ink-200 p-2 text-sm'
+									value={cfg.reward_percent}
+									min={1}
+									onChange={n => setCfg(c => ({ ...c, reward_percent: Math.min(Math.max(n, 1), 90) }))}
+								/>
+							</Campo>
+							<Campo label='Vence a los (días)'>
+								<NumInput
+									className='w-full rounded-lg border border-ink-200 p-2 text-sm'
+									value={cfg.reward_valid_days}
+									min={1}
+									onChange={n => setCfg(c => ({ ...c, reward_valid_days: Math.min(Math.max(n, 1), 365) }))}
+								/>
+							</Campo>
+						</div>
+					)}
+				</div>
+
 				<Campo label='Mails excluidos' hint='Separados por coma. Útil para cuentas de prueba.'>
 					<input
 						className='w-full rounded-lg border border-ink-200 p-2 text-sm'

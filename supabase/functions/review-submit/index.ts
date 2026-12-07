@@ -26,13 +26,50 @@
 // (sb_publishable_...), hay que deployarla con --no-verify-jwt: la seguridad
 // de esta función es el token, no el JWT.
 //
-// Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+// Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, RESEND_API_KEY, FROM_EMAIL
+//
+// Premio (07/12/2026): al ENVIAR la reseña, grant_review_coupon le emite un
+// cupón (reviews_config.reward_*) sólo si es su PRIMERA reseña. Se muestra en la
+// página y se manda por mail.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { corsHeaders } from '../_shared/cors.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const BUCKET = 'reviews';
+const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') ?? '';
+const FROM_EMAIL = Deno.env.get('FROM_EMAIL') ?? 'ventas@send.rfstore.uy';
+const SITE_URL = 'https://www.rfstore.uy';
+
+async function mandarCupon(to: string, c: { code: string; percent: number; expires_at: string }) {
+	if (!RESEND_API_KEY || !to) return;
+	const vence = new Date(c.expires_at).toLocaleDateString('es-UY', { timeZone: 'America/Montevideo', day: 'numeric', month: 'long' });
+	const esc = (x: string) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+	const subject = `Gracias por tu reseña: tu ${Number(c.percent)}% OFF en RF Store`;
+	const html = `<!doctype html><html lang="es"><body style="margin:0;padding:0;background:#fff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111;">
+	<table width="100%" cellpadding="0" cellspacing="0" style="padding:28px 16px;"><tr><td align="center">
+	<table width="460" cellpadding="0" cellspacing="0" style="max-width:460px;text-align:left;">
+	<tr><td style="font-size:16px;line-height:1.55;color:#222;padding-bottom:14px;">¡Gracias por contarnos tu experiencia! Como te prometimos, acá tenés tu código para la próxima compra:</td></tr>
+	<tr><td style="padding:6px 0 16px;"><div style="display:inline-block;border:2px dashed #111;border-radius:8px;padding:14px 22px;font-family:Menlo,Consolas,monospace;font-size:22px;font-weight:700;letter-spacing:1px;">${esc(c.code)}</div></td></tr>
+	<tr><td style="font-size:16px;line-height:1.55;color:#222;padding-bottom:6px;"><b>${Number(c.percent)}% de descuento</b>. Vale hasta el <b>${esc(vence)}</b>, una sola vez, con cualquier medio de pago.</td></tr>
+	<tr><td style="font-size:14px;line-height:1.55;color:#555;padding-bottom:20px;">No se acumula con otras promociones. Lo pegás en el checkout, en "Cupón de descuento" (tenés que estar con tu cuenta).</td></tr>
+	<tr><td style="padding-bottom:22px;"><a href="${SITE_URL}/tienda" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:14px 30px;border-radius:6px;font-size:16px;font-weight:700;">Ir a la tienda</a></td></tr>
+	<tr><td style="font-size:12px;line-height:1.55;color:#999;border-top:1px solid #ececec;padding-top:12px;">RF Store · Montevideo</td></tr>
+	</table></td></tr></table></body></html>`;
+	const text = `¡Gracias por tu reseña! Tu código: ${c.code}
+${Number(c.percent)}% de descuento, vale hasta el ${vence}, una sola vez. No acumulable.
+${SITE_URL}/tienda`;
+	try {
+		const r = await fetch('https://api.resend.com/emails', {
+			method: 'POST',
+			headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+			body: JSON.stringify({ from: `RF Store <${FROM_EMAIL}>`, to: [to], subject, html, text, reply_to: 'ventas@rfstore.uy' }),
+		});
+		if (!r.ok) console.error('mail cupón reseña', r.status, (await r.text()).slice(0, 200));
+	} catch (e) {
+		console.error('mail cupón reseña', e);
+	}
+}
 
 const IMAGE_TYPES: Record<string, string> = {
 	'image/jpeg': 'jpg',
@@ -126,11 +163,21 @@ Deno.serve(async req => {
 			if (!pedido.opened_at) {
 				await admin.from('review_requests').update({ opened_at: new Date().toISOString() }).eq('id', pedido.id);
 			}
+			// ¿Le toca el premio? (prendido y todavía no recibió el de su 1ª reseña)
+			let rewardPercent: number | null = null;
+			const { data: rc } = await admin.from('app_settings').select('value').eq('key', 'reviews_config').maybeSingle();
+			const v = (rc?.value ?? {}) as any;
+			if (v.reward_enabled === true) {
+				const { data: ya } = await admin.from('review_requests').select('email').eq('id', pedido.id).maybeSingle();
+				const { data: tiene } = await admin.rpc('has_review_coupon', { p_customer_id: pedido.customer_id, p_email: ya?.email ?? null });
+				if (tiene !== true) rewardPercent = Number(v.reward_percent) || 5;
+			}
 			return json({
 				ok: true,
 				state: 'open',
 				first_name: firstName,
 				products: await productosDeOrden(Number(pedido.order_id)),
+				reward_percent: rewardPercent,
 			});
 		}
 
@@ -251,7 +298,21 @@ Deno.serve(async req => {
 			const sobrantes = [...enBucket.keys()].filter(p => !media.some(m => m.path === p));
 			if (sobrantes.length > 0) await admin.storage.from(BUCKET).remove(sobrantes);
 
-			return json({ ok: true });
+			// Premio por la PRIMERA reseña (si está prendido). Si falla, la reseña
+			// igual quedó guardada: no se le muestra error al cliente.
+			let coupon: { code: string; percent: number; expires_at: string } | null = null;
+			try {
+				const { data: g, error: gErr } = await admin.rpc('grant_review_coupon', { p_request_id: pedido.id });
+				if (gErr) console.error('grant_review_coupon', gErr.message);
+				else if ((g as any)?.granted) {
+					coupon = { code: (g as any).code, percent: Number((g as any).percent), expires_at: (g as any).expires_at };
+					await mandarCupon(String((g as any).email ?? ''), coupon);
+				}
+			} catch (e) {
+				console.error('premio reseña', e);
+			}
+
+			return json({ ok: true, coupon });
 		}
 
 		return json({ ok: false, error: 'Acción desconocida' }, 400);

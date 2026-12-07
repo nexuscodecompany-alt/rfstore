@@ -15,6 +15,7 @@ import {
 import { useUser, useUsdUyuRate, useShippingRates, usePlacetopayMode, useRoleUser } from '../../hooks';
 import { validateCoupon, type CouponValidation } from '../../actions/coupons';
 import { forgetClaimedCoupon, getMyWelcomeCoupon, promoConditionsText } from '../../actions/signupPromo';
+import { getMyReviewCoupon } from '../../actions/reviews';
 import { CouponCountdown } from '../shared/CouponCountdown';
 import { bundleSummary } from '../../helpers/bundleDiscount';
 import { useQuery } from '@tanstack/react-query';
@@ -237,6 +238,13 @@ export const CdrCheckoutForm = () => {
 	const { data: welcomeCoupon } = useQuery({
 		queryKey: ['welcome-coupon', accountSession?.user?.id],
 		queryFn: getMyWelcomeCoupon,
+		enabled: !!accountSession?.user?.id,
+		staleTime: 60_000,
+	});
+	// El que ganó por su primera reseña (personal, 1 uso).
+	const { data: reviewCoupon } = useQuery({
+		queryKey: ['review-coupon', accountSession?.user?.id],
+		queryFn: getMyReviewCoupon,
 		enabled: !!accountSession?.user?.id,
 		staleTime: 60_000,
 	});
@@ -1282,6 +1290,30 @@ export const CdrCheckoutForm = () => {
 										onClick={() => {
 											setCouponInput(welcomeCoupon.code);
 											applyCoupon(welcomeCoupon.code);
+										}}
+										disabled={applyingCoupon}
+										className='shrink-0 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50'
+									>
+										Usarlo
+									</button>
+								</div>
+							)}
+							{reviewCoupon && !welcomeCoupon && (
+								<div className='mt-1 flex items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-2.5'>
+									<p className='text-xs text-emerald-800'>
+										🎁 Tenés <b>{reviewCoupon.percent}% OFF</b> por tu reseña: <b>{reviewCoupon.code}</b>.
+										<span className='block text-[11px] text-emerald-700/80'>Una sola vez. No acumulable.</span>
+										{reviewCoupon.expires_at && (
+											<span className='block text-[11px] text-emerald-800'>
+												Vale hasta el {new Date(reviewCoupon.expires_at).toLocaleDateString('es-UY', { day: 'numeric', month: 'long' })}
+											</span>
+										)}
+									</p>
+									<button
+										type='button'
+										onClick={() => {
+											setCouponInput(reviewCoupon.code);
+											applyCoupon(reviewCoupon.code);
 										}}
 										disabled={applyingCoupon}
 										className='shrink-0 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50'

@@ -59,6 +59,8 @@ interface Config {
 	max_per_run: number;
 	dedupe_days: number;
 	exclude_emails: string[];
+	reward_enabled?: boolean;
+	reward_percent?: number;
 }
 
 const DEFAULTS: Config = {
@@ -115,6 +117,13 @@ async function authorize(req: Request): Promise<'service' | 'admin' | null> {
 	return role ? 'admin' : null;
 }
 
+/** % del premio si a este cliente todavía le toca (primera reseña), si no null. */
+async function premioPara(cfg: Config, customerId: string | null, email: string): Promise<number | null> {
+	if (cfg.reward_enabled !== true) return null;
+	const { data } = await admin.rpc('has_review_coupon', { p_customer_id: customerId, p_email: email });
+	return data === true ? null : Number(cfg.reward_percent) || 5;
+}
+
 async function getConfig(): Promise<Config> {
 	const { data } = await admin.from('app_settings').select('value')
 		.eq('key', 'reviews_config').maybeSingle();
@@ -141,8 +150,8 @@ async function productosDeOrden(orderId: number): Promise<string[]> {
 	return nombres;
 }
 
-function renderMail(opts: { nombre: string; productos: string[]; link: string }) {
-	const { nombre, productos, link } = opts;
+function renderMail(opts: { nombre: string; productos: string[]; link: string; premio?: number | null }) {
+	const { nombre, productos, link, premio } = opts;
 	const principal = productos[0] ?? '';
 	const corto = principal.length > 48 ? principal.slice(0, 48).trim() + '…' : principal;
 
@@ -161,6 +170,8 @@ function renderMail(opts: { nombre: string; productos: string[]; link: string })
 	const linea1 = `Ya pasaron unos días desde que recibiste ${queCompro}. ¿Cómo te está funcionando?`;
 	const linea2 = 'Nos ayudaría mucho que nos cuentes tu experiencia: con las estrellas alcanza, y si querés podés sumar un comentario, fotos o un video corto. Te lleva un minuto.';
 	const linea3 = 'Tu opinión ayuda a otros clientes a elegir y a nosotros a mejorar.';
+	// Premio por la primera reseña (se emite al enviarla, en review-submit).
+	const lineaPremio = premio ? `Y como agradecimiento, apenas la envíes te regalamos un ${premio}% de descuento para tu próxima compra.` : '';
 
 	const html = `<!doctype html><html lang="es"><body style="margin:0;padding:0;background:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111;">
 	<table width="100%" cellpadding="0" cellspacing="0" style="padding:28px 16px;"><tr><td align="center">
@@ -168,6 +179,7 @@ function renderMail(opts: { nombre: string; productos: string[]; link: string })
 			<tr><td style="font-size:16px;line-height:1.55;color:#222;padding-bottom:14px;">${saludo}</td></tr>
 			<tr><td style="font-size:16px;line-height:1.55;color:#222;padding-bottom:14px;">${linea1}</td></tr>
 			<tr><td style="font-size:16px;line-height:1.55;color:#222;padding-bottom:20px;">${linea2}</td></tr>
+			${lineaPremio ? `<tr><td style="font-size:16px;line-height:1.55;color:#222;padding-bottom:20px;"><b>${lineaPremio}</b></td></tr>` : ''}
 			<tr><td style="padding-bottom:14px;">
 				<a href="${escapeHtml(link)}" style="display:inline-block;background:#111;color:#ffffff;text-decoration:none;padding:14px 30px;border-radius:6px;font-size:16px;font-weight:700;">Dejar mi reseña</a>
 			</td></tr>
@@ -188,6 +200,7 @@ function renderMail(opts: { nombre: string; productos: string[]; link: string })
 		'',
 		linea2,
 		'',
+		...(lineaPremio ? [lineaPremio, ''] : []),
 		'Dejá tu reseña acá:',
 		link,
 		'',
@@ -246,6 +259,7 @@ Deno.serve(async req => {
 				nombre: 'Facundo',
 				productos: ['Notebook Lenovo IdeaPad 15,6" i5 16GB', 'Mouse Genius NX-7000SE'],
 				link: `${SITE_URL}/resena/ejemplo`,
+				premio: cfg.reward_enabled ? Number(cfg.reward_percent) || 5 : null,
 			});
 			const envio = await enviarResend(destino, subject, html, text);
 			return json({ ok: !envio.error, preview: true, to: destino, subject, error: envio.error });
@@ -284,7 +298,8 @@ Deno.serve(async req => {
 				reqId = reserva.id; token = reserva.token;
 			}
 			const productos = await productosDeOrden(orderId);
-			const { subject, html, text } = renderMail({ nombre: primerNombre(cust?.full_name), productos, link: `${SITE_URL}/resena/${token}` });
+			const premio = await premioPara(cfg, (o as any).customer_id ?? null, email);
+			const { subject, html, text } = renderMail({ nombre: primerNombre(cust?.full_name), productos, link: `${SITE_URL}/resena/${token}`, premio });
 			const envio = await enviarResend(email, subject, html, text);
 			const ahora = new Date();
 			await admin.from('review_requests').update(envio.error
@@ -353,10 +368,12 @@ Deno.serve(async req => {
 
 			const productos = await productosDeOrden(Number(c.order_id));
 			const link = `${SITE_URL}/resena/${reserva.token}`;
+			const premio = await premioPara(cfg, c.customer_id ?? null, email);
 			const { subject, html, text } = renderMail({
 				nombre: primerNombre(c.full_name),
 				productos,
 				link,
+				premio,
 			});
 			const envio = await enviarResend(email, subject, html, text);
 			const ahora = new Date();
