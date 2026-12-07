@@ -111,6 +111,16 @@ export const readClaimedCoupon = (): WelcomeCoupon | null => {
 	}
 };
 
+/** Ya se usó en una compra: que el checkout no lo vuelva a sugerir. */
+export const forgetClaimedCoupon = (code: string | null | undefined) => {
+	try {
+		const c = readClaimedCoupon();
+		if (code && c && c.code.toUpperCase() === code.toUpperCase()) localStorage.removeItem(CLAIMED_COUPON_STORAGE);
+	} catch {
+		/* sin localStorage */
+	}
+};
+
 /**
  * Popup sin registro: el visitante deja el mail y el servidor le emite el
  * cupón (y se lo manda por mail). Devuelve el cupón o el motivo del rechazo.

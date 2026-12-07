@@ -388,6 +388,17 @@ Deno.serve(async req => {
 		const { error: itemsErr } = await supabaseAdmin.from('order_items').insert(lineTotals.map(l => ({ order_id: orderRow.id, variant_id: l.variant_id, price: l.unit_final_usd, quantity: l.quantity, cost_usd: costByVariant.get(l.variant_id) || null, is_extra: l.is_extra === true, extra_source: l.is_extra === true ? l.extra_source ?? null : null })));
 		if (itemsErr) throw new Error(`order_items: ${itemsErr.message}`);
 
+		// El uso del cupón se cuenta ACÁ, de forma atómica (igual que place_cdr_order):
+		// si dos compras compiten por un cupón de 1 uso, la segunda no pasa. Si
+		// después falla MP, release_order_stock lo devuelve (ya está contado).
+		if (couponValid && couponId) {
+			const { data: consumido, error: consErr } = await supabaseAdmin.rpc('consume_coupon', { p_coupon_id: couponId });
+			if (consErr || consumido !== true) {
+				await supabaseAdmin.from('orders').delete().eq('id', orderRow.id);
+				return new Response(JSON.stringify({ error: 'El cupón se agotó mientras confirmábamos tu pedido', code: 'coupon_invalid' }), { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+			}
+		}
+
 		// El stock NO se descuenta al generar el link: todavía no pagó nadie. Se
 		// descuenta cuando MercadoPago confirma el pago (mp-webhook -> take_order_stock).
 		// Antes se reservaba acá y quedaba trabado 6 h por cada checkout abandonado.
@@ -414,7 +425,6 @@ Deno.serve(async req => {
 		}
 		const mpPref = await mpResp.json();
 		await supabaseAdmin.from('orders').update({ mp_preference_id: mpPref.id }).eq('id', orderRow.id);
-		if (couponValid && couponId) { const { data: cc } = await supabaseAdmin.from('coupons').select('used_count').eq('id', couponId).single(); if (cc) await supabaseAdmin.from('coupons').update({ used_count: Number(cc.used_count) + 1 }).eq('id', couponId); }
 		return new Response(JSON.stringify({ order_id: orderRow.id, preference_id: mpPref.id, init_point: mpPref.init_point, sandbox_init_point: mpPref.sandbox_init_point }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 	} catch (e) { const msg = e instanceof Error ? e.message : String(e); return new Response(JSON.stringify({ error: msg }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }); }
 });

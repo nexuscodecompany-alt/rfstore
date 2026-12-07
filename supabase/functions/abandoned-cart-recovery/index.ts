@@ -444,11 +444,17 @@ Deno.serve(async req => {
 				}
 			}
 
-			// ¿Ya compró, o está pagando ahora mismo?
-			if (lead.customer_id) {
+			// ¿Ya compró, o está pagando ahora mismo? Para un visitante sin cuenta
+			// (mail del popup) se busca por mail: pudo comprar desde otro dispositivo.
+			let clientesDelLead: string[] = lead.customer_id ? [lead.customer_id] : [];
+			if (!lead.customer_id) {
+				const { data: porMail } = await supabase.from('customers').select('id').ilike('email', email);
+				clientesDelLead = (porMail ?? []).map((c: any) => c.id);
+			}
+			if (clientesDelLead.length > 0) {
 				const { data: ordenes } = await supabase.from('orders')
 					.select('id, payment_status, created_at')
-					.eq('customer_id', lead.customer_id)
+					.in('customer_id', clientesDelLead)
 					.gte('created_at', ventanaPagando)
 					.limit(1);
 				if ((ordenes ?? []).length > 0) {
@@ -505,6 +511,9 @@ Deno.serve(async req => {
 				expires_at: expira,
 				payment_methods: cfg.coupon.payment_methods,
 				customer_id: lead.customer_id,   // ← atado a la cuenta
+				// Visitante sin cuenta (mail del popup): atado al MAIL. apply_coupon
+				// exige que la cuenta que compra tenga ese mail.
+				email: lead.customer_id ? null : email,
 			}).select('id, code').single();
 			if (cupErr || !cupon) {
 				resultados.push({ lead: lead.id, error: `cupón: ${cupErr?.message}` });

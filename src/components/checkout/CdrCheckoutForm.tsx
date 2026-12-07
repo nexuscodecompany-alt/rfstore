@@ -14,7 +14,7 @@ import {
 } from '../../actions';
 import { useUser, useUsdUyuRate, useShippingRates, usePlacetopayMode, useRoleUser } from '../../hooks';
 import { validateCoupon, type CouponValidation } from '../../actions/coupons';
-import { getMyWelcomeCoupon, promoConditionsText } from '../../actions/signupPromo';
+import { forgetClaimedCoupon, getMyWelcomeCoupon, promoConditionsText } from '../../actions/signupPromo';
 import { CouponCountdown } from '../shared/CouponCountdown';
 import { bundleSummary } from '../../helpers/bundleDiscount';
 import { useQuery } from '@tanstack/react-query';
@@ -589,6 +589,7 @@ export const CdrCheckoutForm = () => {
 				// la CheckoutPage re-renderizaría mostrando "carrito vacío" por una
 				// fracción de segundo. El carrito se limpia en ThankyouPage cuando
 				// el usuario vuelva exitosamente desde MP.
+				if (coupon?.valid) forgetClaimedCoupon(coupon.code);
 				window.location.href = res.init_point;
 				return;
 			}
@@ -628,6 +629,7 @@ export const CdrCheckoutForm = () => {
 			});
 			if (rpcErr) throw new Error(rpcErr.message);
 			const orderId = orderIdData as number;
+			if (coupon?.valid) forgetClaimedCoupon(coupon.code);
 
 			// --- Tarjeta por Getnet: la orden ya existe; se pide la sesión de pago y
 			// se manda al cliente a pagar. Si no se pudo abrir, el servidor ya canceló
