@@ -238,6 +238,12 @@ export const CategoryBar = () => {
 						Tienda
 					</Link>
 					<Link
+						to='/empresas'
+						className='rounded-md px-3 py-2.5 text-sm font-medium text-white/80 transition-colors hover:text-white'
+					>
+						Empresas
+					</Link>
+					<Link
 						to='/blog'
 						className='rounded-md px-3 py-2.5 text-sm font-medium text-white/80 transition-colors hover:text-white'
 					>

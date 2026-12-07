@@ -1378,7 +1378,8 @@ export const CdrCheckoutForm = () => {
 					<p className='text-sm font-semibold text-gray-700'>Total a pagar</p>
 					<div className='text-right'>
 						<p className='font-bold text-lg'>{formatMoney(grandTotalUsd)}</p>
-						{(method === 'mercadopago' || method === 'placetopay') && totalUyu !== null && fx && (
+						{/* Tarjeta (Getnet) se cobra en dólares: el equivalente en pesos sólo para MP. */}
+						{method === 'mercadopago' && totalUyu !== null && fx && (
 							<p className='text-[11px] text-gray-500'>
 								≈ UYU {totalUyu.toLocaleString('es-UY')}{' '}
 								<span title={`Cotización: ${fx.rate.toFixed(2)} (${fx.source})`}>

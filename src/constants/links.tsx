@@ -27,6 +27,11 @@ export const navbarLinks = [
         href: '/tienda',
     },
     {
+        id: 5,
+        title: 'Empresas',
+        href: '/empresas',
+    },
+    {
         id: 3,
         title: 'Blog',
         href: '/blog',

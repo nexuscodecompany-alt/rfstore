@@ -1,4 +1,7 @@
 // deno-lint-ignore-file no-explicit-any
+// placetopay-create-session v3 (2026-12-07): se cobra en DÓLARES. Getnet avisó
+// que el sitio está configurado en USD y le llegaba el importe en pesos. Ahora
+// va el total de la orden en USD (total_amount, el mismo que ve el cliente).
 // placetopay-create-session v2 (2026-11-24): todo texto hacia Getnet pasa por
 // ptpText (_shared/placetopay.ts): las comillas en nombres de producto hacían
 // que Getnet rechazara la sesión (400 description).
@@ -116,10 +119,11 @@ Deno.serve(async req => {
 		}
 		if (live) return json({ error: 'Ya hay un pago en curso para este pedido. Esperá unos minutos o hacé un pedido nuevo.' }, 409);
 
-		// --- Monto: pesos congelados en la orden (dólar BROU), igual que MercadoPago ---
-		const totalUyu = Math.round(Number(order.total_original));
-		if (!Number.isFinite(totalUyu) || totalUyu <= 0) {
-			throw new Error('El pedido no tiene la cotización del dólar para cobrar en pesos');
+		// --- Monto: el total de la orden en DÓLARES (Getnet está configurado en USD) ---
+		const r2 = (n: number) => Math.round(n * 100) / 100;
+		const totalUsd = r2(Number(order.total_amount));
+		if (!Number.isFinite(totalUsd) || totalUsd <= 0) {
+			throw new Error('El pedido no tiene total');
 		}
 
 		const origin = String(body?.return_origin ?? '').replace(/\/+$/, '');
@@ -148,7 +152,6 @@ Deno.serve(async req => {
 			.from('order_items')
 			.select('quantity, price, variant_id, variants(products(name))')
 			.eq('order_id', orderId);
-		const fx = Number(order.fx_rate) || 0;
 		const prods = (lines ?? []).map((l: any) => {
 			const v = Array.isArray(l.variants) ? l.variants[0] : l.variants;
 			const p = Array.isArray(v?.products) ? v.products[0] : v?.products;
@@ -160,34 +163,32 @@ Deno.serve(async req => {
 			};
 		});
 		const description = buildDescription(prods.map(p => (p.qty > 1 ? `${p.name} (x${p.qty})` : p.name)), orderId);
-		const prodItems = fx > 0
-			? prods.map(p => ({
-				sku: p.sku || 'item',
-				name: cleanName(p.name).slice(0, 120),
-				category: 'physical' as const,
-				qty: p.qty,
-				price: Math.round(p.priceUsd * fx * p.qty), // costo total del artículo, en pesos
-			}))
-			: undefined;
+		const prodItems = prods.map(p => ({
+			sku: p.sku || 'item',
+			name: cleanName(p.name).slice(0, 120),
+			category: 'physical' as const,
+			qty: p.qty,
+			price: r2(p.priceUsd * p.qty), // costo total del artículo, en dólares
+		}));
 		// El envío va como un renglón más: sin él, el detalle de Getnet mostraba
 		// sólo los productos y no cuadraba con el total cobrado. Sin cupón se usa
 		// la diferencia exacta (total − productos) para que sume justo al peso.
 		const shippingUsd = Number(order.shipping_cost_usd) || 0;
 		const discountUsd = Number(order.discount_usd) || 0;
 		let items = prodItems;
-		if (prodItems && shippingUsd > 0) {
+		if (prodItems.length > 0 && shippingUsd > 0) {
 			const prodSum = prodItems.reduce((s, i) => s + i.price, 0);
-			const shippingUyu = discountUsd > 0 ? Math.round(shippingUsd * fx) : totalUyu - prodSum;
-			if (shippingUyu > 0) {
-				items = [...prodItems, { sku: 'envio', name: 'Envio', category: 'physical' as const, qty: 1, price: shippingUyu }];
+			const shippingLine = discountUsd > 0 ? r2(shippingUsd) : r2(totalUsd - prodSum);
+			if (shippingLine > 0) {
+				items = [...prodItems, { sku: 'envio', name: 'Envio', category: 'physical' as const, qty: 1, price: shippingLine }];
 			}
 		}
 
 		const sessionInput = {
 			reference: `RF-${orderId}`,
 			description,
-			currency: 'UYU',
-			total: totalUyu,
+			currency: 'USD',
+			total: totalUsd,
 			expiration: isoNoMs(expiresAt),
 			returnUrl,
 			ipAddress: ip,
@@ -196,7 +197,7 @@ Deno.serve(async req => {
 			items,
 			// IVA desglosado + Ley 19.210: sin esto Getnet no puede aplicar el
 			// descuento de IVA a las tarjetas de débito/crédito que corresponda.
-			taxes: [ptpVatOf(totalUyu)],
+			taxes: [ptpVatOf(totalUsd)],
 			modifiers: [ptpLey19210(String(orderId))],
 		};
 		let session;
@@ -217,8 +218,8 @@ Deno.serve(async req => {
 			request_id: session.requestId,
 			reference: `RF-${orderId}`,
 			process_url: session.processUrl,
-			currency: 'UYU',
-			amount: totalUyu,
+			currency: 'USD',
+			amount: totalUsd,
 			expires_at: expiresAt.toISOString(),
 			status: 'PENDING',
 		});
@@ -227,7 +228,7 @@ Deno.serve(async req => {
 			// paga, el aviso no encontraría la orden. Se avisa con el número de sesión.
 			await alertAdmin(
 				`Pedido #${orderId}: sesión de Getnet sin registrar`,
-				`Se creó la sesión ${session.requestId} por UYU ${totalUyu} pero no se pudo guardar (${insErr.message}). Si el cliente paga, hay que concretar el pedido a mano.`,
+				`Se creó la sesión ${session.requestId} por USD ${totalUsd} pero no se pudo guardar (${insErr.message}). Si el cliente paga, hay que concretar el pedido a mano.`,
 			);
 			throw new Error(`placetopay_sessions: ${insErr.message}`);
 		}

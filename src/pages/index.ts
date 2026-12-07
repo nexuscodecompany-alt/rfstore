@@ -47,3 +47,4 @@ export * from './ReviewPage';
 export * from './dashboard/DashboardReviewsPage';
 export * from './UnsubscribePage';
 export * from './RecoverPasswordPage';
+export * from './EmpresasPage';

@@ -26,6 +26,7 @@ import { useCartStore } from "../store/cart.store";
 import toast from "react-hot-toast";
 import type { Product } from "../interfaces";
 import { trackViewContent, trackAddToCart } from "../lib/pixel";
+import { InstallmentsInfo } from "../components/shared/InstallmentsInfo";
 
 export const CellPhonePage = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -181,6 +182,9 @@ export const CellPhonePage = () => {
               {isOutOfStock && <Tag contentTag="agotado" />}
             </div>
           </div>
+
+          {/* Cuotas (Mercado Pago / Santander): sólo si se puede pagar online. */}
+          {buyOnline && <InstallmentsInfo price={currentPrice} />}
 
           <Separator />
 

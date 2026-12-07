@@ -4,6 +4,7 @@ import {
     HomePage,
     CellPhonesPage,
     AboutPage,
+    EmpresasPage,
     BlogPage,
     CellPhonePage,
     LoginPage,
@@ -67,6 +68,10 @@ export const router = createBrowserRouter([
             {
                 path: 'nosotros',
                 element: <AboutPage />,
+            },
+            {
+                path: 'empresas',
+                element: <EmpresasPage />,
             },
 
             // --- Rutas Públicas del Blog (Agrupadas) ---

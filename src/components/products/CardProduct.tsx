@@ -8,6 +8,7 @@ import { useCartStore } from '../../store/cart.store';
 import { useCompareAtConfig, usePaymentsEnabled, usePricingConfig } from '../../hooks';
 import toast from 'react-hot-toast';
 import { trackAddToCart } from '../../lib/pixel';
+import { InstallmentsInfo } from '../shared/InstallmentsInfo';
 
 const WHATSAPP_NUMBER = '59898732327';
 const whatsappLinkFor = (productName: string) =>
@@ -169,6 +170,7 @@ export const CardProduct = ({
 						IVA incluido
 					</span>
 				</div>
+				{buyOnline && <InstallmentsInfo price={displayPrice} variant='compact' />}
 
 				{/* CTA: agregar al carrito si se vende online, WhatsApp si es por consulta */}
 				<div className='mt-auto pt-3'>
