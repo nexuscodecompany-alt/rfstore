@@ -505,14 +505,15 @@ Deno.serve(async req => {
 			}
 			case 'catalog': {
 				if (who !== 'admin') return json({ error: 'Sólo admin' }, 403);
-				if (!DERI_API_KEY) return json({ ok: false, connected: false, error: 'Falta cargar la clave de Deri (DERI_API_KEY)' });
+				const webhook_url = WEBHOOK_TOKEN ? `${SUPABASE_URL}/functions/v1/deri-webhook?t=${WEBHOOK_TOKEN}` : null;
+				if (!DERI_API_KEY) return json({ ok: false, connected: false, error: 'Falta cargar la clave de Deri (DERI_API_KEY)', webhook_url });
 				const [settings, services, shipments, sizes] = await Promise.all([
 					deri('GET', '/settings').catch(e => ({ error: e.message })),
 					deri('GET', '/service_types').catch(() => []),
 					deri('GET', '/shipment_types').catch(() => []),
 					deri('GET', '/packages_sizes').catch(() => []),
 				]);
-				if ((settings as any)?.error) return json({ ok: false, connected: false, error: (settings as any).error });
+				if ((settings as any)?.error) return json({ ok: false, connected: false, error: (settings as any).error, webhook_url });
 				return json({
 					ok: true,
 					connected: true,
@@ -521,7 +522,7 @@ Deno.serve(async req => {
 					service_types: services,
 					shipment_types: shipments,
 					package_sizes: sizes,
-					webhook_url: WEBHOOK_TOKEN ? `${SUPABASE_URL}/functions/v1/deri-webhook?t=${WEBHOOK_TOKEN}` : null,
+					webhook_url,
 				});
 			}
 			default:

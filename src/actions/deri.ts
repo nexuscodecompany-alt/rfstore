@@ -110,7 +110,8 @@ export const deriAction = async <T = any>(action: string, params: Record<string,
 		}
 		throw new Error(msg);
 	}
-	if (data && data.ok === false && data.error) throw new Error(data.error);
+	// `catalog` devuelve ok:false + datos útiles (URL del webhook) cuando falta la clave.
+	if (data && data.ok === false && data.error && action !== 'catalog') throw new Error(data.error);
 	return data as T;
 };
 
