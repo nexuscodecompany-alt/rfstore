@@ -7,6 +7,8 @@ import {
 	HiOutlineTruck,
 	HiOutlineShieldCheck,
 	HiOutlineCheckCircle,
+	HiOutlineTag,
+	HiOutlineArrowPath,
 } from 'react-icons/hi2';
 import { MdLaptopMac, MdMonitor, MdOutlineChair, MdInventory2 } from 'react-icons/md';
 import { FaWhatsapp } from 'react-icons/fa';
@@ -32,6 +34,8 @@ const QUE_COTIZAR = [
 const AYUDA = [
 	{ t: 'Asesoramiento personalizado', icon: HiOutlineChatBubbleLeftRight },
 	{ t: 'Cotización a medida', icon: HiOutlineDocumentText },
+	{ t: 'Precios preferenciales', icon: HiOutlineTag },
+	{ t: 'Renovación tecnológica', icon: HiOutlineArrowPath },
 	{ t: 'Preparación de equipos', icon: HiOutlineComputerDesktop },
 	{ t: 'Coordinación de la entrega', icon: HiOutlineTruck },
 	{ t: 'Gestión de garantías', icon: HiOutlineShieldCheck },
@@ -125,14 +129,14 @@ export const EmpresasPage = () => {
 			{/* Cómo te ayudamos */}
 			<section className='rounded-3xl bg-ink-50 px-4 py-8 sm:p-10'>
 				<h2 className='text-center text-2xl font-bold text-ink-900 sm:text-3xl'>Cómo te ayudamos</h2>
-				<ul className='mx-auto mt-8 flex max-w-5xl flex-wrap justify-center gap-3'>
+				<ul className='mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4 lg:grid-cols-7'>
 					{AYUDA.map(({ t, icon: Icon }) => (
 						<li
 							key={t}
-							className='flex w-[calc(50%-0.375rem)] flex-col items-center rounded-2xl bg-white px-3 py-5 text-center shadow-soft sm:w-[150px] lg:w-[132px]'
+							className='flex h-full flex-col items-center justify-center rounded-2xl bg-white px-3 py-6 text-center shadow-soft'
 						>
-							<span className='flex h-12 w-12 items-center justify-center rounded-full bg-brand-50 text-brand-600'>
-								<Icon size={26} />
+							<span className='flex h-14 w-14 items-center justify-center rounded-full bg-brand-50 text-brand-600'>
+								<Icon size={30} />
 							</span>
 							<span className='mt-3 text-sm font-semibold leading-snug text-ink-800'>{t}</span>
 						</li>
