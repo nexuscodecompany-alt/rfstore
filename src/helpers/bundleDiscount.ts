@@ -1,7 +1,7 @@
 /**
  * Descuento por sumar productos, tal como lo calculó el servidor
  * (rf_cart_lines): sólo lo que se sumó desde las recomendaciones lleva el %,
- * y nunca el producto más caro del carrito. Cada ítem del carrito ya trae `price` (con descuento) y `listPrice`
+ * y nunca el producto principal (lo que el cliente eligió desde la tienda). Cada ítem del carrito ya trae `price` (con descuento) y `listPrice`
  * (sin descuento), así que acá sólo se suma para MOSTRARLO. El cobro lo
  * recalcula siempre el servidor.
  */

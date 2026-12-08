@@ -6,8 +6,8 @@ import { useCartStore } from '../store/cart.store';
 /**
  * Precios del carrito al día con el servidor (rf_cart_lines), que es quien
  * decide el descuento por sumar: cada producto agregado desde las
- * recomendaciones lleva 5% (o lo que se configure), salvo el más caro del
- * carrito, que siempre va a precio lleno. Por eso al sumar, sacar o cambiar cantidades hay que
+ * recomendaciones lleva 5% (o lo que se configure); lo que el cliente eligió
+ * desde la tienda va a precio lleno. Por eso al sumar, sacar o cambiar cantidades hay que
  * recalcular TODO el carrito, no sólo lo que se agregó.
  *
  * Se usa en el carrito lateral y en el checkout, así lo que ve el cliente en

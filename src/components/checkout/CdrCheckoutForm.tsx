@@ -1031,7 +1031,7 @@ export const CdrCheckoutForm = () => {
 							<span className='flex flex-1 flex-wrap items-center gap-x-2 gap-y-1'>
 								<span className='font-medium'>Tarjeta de crédito o débito</span>
 								{ptpInstallmentsNote && (
-									<span className='rounded bg-brand-50 px-1.5 py-0.5 text-[11px] font-semibold text-brand-700'>
+									<span className='inline-flex items-center rounded-full bg-[#ec0000] px-2.5 py-1 text-xs font-bold tracking-tight text-white shadow-sm'>
 										{ptpInstallmentsNote}
 									</span>
 								)}

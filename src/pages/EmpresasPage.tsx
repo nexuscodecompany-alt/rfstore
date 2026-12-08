@@ -10,6 +10,7 @@ import {
 } from 'react-icons/hi2';
 import { MdLaptopMac, MdMonitor, MdOutlineChair, MdInventory2 } from 'react-icons/md';
 import { FaWhatsapp } from 'react-icons/fa';
+import WhatsAppButton from '../components/shared/WhatsAppButton';
 
 /**
  * /empresas — ventas a empresas (pedido del dueño 07/12/2026, según su boceto).
@@ -124,7 +125,7 @@ export const EmpresasPage = () => {
 			{/* Cómo te ayudamos */}
 			<section className='rounded-3xl bg-ink-50 p-6 sm:p-10'>
 				<h2 className='text-2xl font-bold text-ink-900 sm:text-3xl'>Cómo te ayudamos</h2>
-				<ul className='mt-8 grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-5'>
+				<ul className='mt-8 grid grid-cols-2 gap-6 sm:grid-cols-4 lg:grid-cols-7'>
 					{AYUDA.map(({ t, icon: Icon }) => (
 						<li key={t} className='flex flex-col items-center text-center'>
 							<Icon className='text-brand-600' size={40} />
@@ -188,6 +189,8 @@ export const EmpresasPage = () => {
 					</form>
 				)}
 			</section>
+
+			<WhatsAppButton />
 		</div>
 	);
 };

@@ -50,8 +50,8 @@ export const CheckoutExtras = ({
 			? `Sumá a tu compra con ${mismoPct ? '' : 'hasta '}${maxPct}% de descuento`
 			: 'Sumá a tu compra';
 	// Regla del servidor (rf_cart_lines): sólo lo sumado desde acá lleva el %,
-	// nunca el más caro del carrito; y no se acumula con cupones (gana el mayor).
-	const subtitulo = 'El producto más caro del carrito no tiene descuento. No se acumula con cupones.';
+	// el producto principal nunca; y no se acumula con cupones (gana el mayor).
+	const subtitulo = 'El descuento es para lo que sumes desde acá. No se acumula con cupones.';
 
 	const add = (e: (typeof extras)[number]) => {
 		addItem({
