@@ -123,13 +123,18 @@ export const EmpresasPage = () => {
 			</section>
 
 			{/* Cómo te ayudamos */}
-			<section className='rounded-3xl bg-ink-50 p-6 sm:p-10'>
-				<h2 className='text-2xl font-bold text-ink-900 sm:text-3xl'>Cómo te ayudamos</h2>
-				<ul className='mt-8 grid grid-cols-2 gap-6 sm:grid-cols-4 lg:grid-cols-7'>
+			<section className='rounded-3xl bg-ink-50 px-4 py-8 sm:p-10'>
+				<h2 className='text-center text-2xl font-bold text-ink-900 sm:text-3xl'>Cómo te ayudamos</h2>
+				<ul className='mx-auto mt-8 flex max-w-5xl flex-wrap justify-center gap-3'>
 					{AYUDA.map(({ t, icon: Icon }) => (
-						<li key={t} className='flex flex-col items-center text-center'>
-							<Icon className='text-brand-600' size={40} />
-							<span className='mt-3 text-sm font-semibold text-ink-800'>{t}</span>
+						<li
+							key={t}
+							className='flex w-[calc(50%-0.375rem)] flex-col items-center rounded-2xl bg-white px-3 py-5 text-center shadow-soft sm:w-[150px] lg:w-[132px]'
+						>
+							<span className='flex h-12 w-12 items-center justify-center rounded-full bg-brand-50 text-brand-600'>
+								<Icon size={26} />
+							</span>
+							<span className='mt-3 text-sm font-semibold leading-snug text-ink-800'>{t}</span>
 						</li>
 					))}
 				</ul>
