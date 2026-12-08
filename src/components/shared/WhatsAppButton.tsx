@@ -1,4 +1,5 @@
 import { FaWhatsapp } from 'react-icons/fa';
+import { ChristmasHat } from './ChristmasDecor';
 
 export default function WhatsAppButton() {
 	const phoneNumber = '59898732327';
@@ -29,6 +30,9 @@ export default function WhatsAppButton() {
 					className='absolute inset-0 rounded-full bg-[#25D366] animate-pulse-ring [animation-delay:0.6s]'
 				/>
 				<FaWhatsapp size={28} className='relative z-10' />
+				<span className='absolute inset-0 z-20'>
+					<ChristmasHat className='-left-2.5 -top-3.5 h-7 w-8 -rotate-[22deg]' />
+				</span>
 
 				{/* ONLINE DOT */}
 				<span className='absolute top-0 right-0 w-3.5 h-3.5 rounded-full bg-emerald-400 ring-2 ring-white' />

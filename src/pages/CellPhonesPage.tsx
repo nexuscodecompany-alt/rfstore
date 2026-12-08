@@ -19,6 +19,7 @@ import { useFilterParams, type ParamValue } from '../hooks/useFilterParams';
 import { Pagination } from '../components/shared/Pagination';
 import WhatsAppButton from '../components/shared/WhatsAppButton';
 import { IconType } from 'react-icons';
+import { ChristmasHolly } from '../components/shared/ChristmasDecor';
 
 const CategoryPill = ({
 	active,
@@ -251,7 +252,8 @@ export const CellPhonesPage = () => {
 		<>
 			{/* Con una campaña abierta, el encabezado toma su nombre. */}
 			<div className='text-center mb-10 space-y-3'>
-				<p className='section-eyebrow'>
+				<p className='section-eyebrow inline-flex items-center gap-1.5'>
+					<ChristmasHolly />
 					{specialCategory ? 'Selección especial' : 'Tienda'}
 				</p>
 				<h1 className='section-title'>

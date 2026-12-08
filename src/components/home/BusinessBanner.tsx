@@ -6,6 +6,7 @@ import {
 	HiOutlineWrenchScrewdriver,
 } from 'react-icons/hi2';
 import { HiOutlineArrowRight } from 'react-icons/hi2';
+import { ChristmasOrnaments } from '../shared/ChristmasDecor';
 
 const perks = [
 	{ icon: HiOutlineChatBubbleLeftRight, label: 'Atención personalizada' },
@@ -23,6 +24,7 @@ const WHATSAPP_URL = `https://wa.me/59898732327?text=${encodeURIComponent(
 export const BusinessBanner = () => {
 	return (
 		<section className='relative my-16 overflow-hidden rounded-2xl section-dark bleed-full'>
+			<ChristmasOrnaments side='center' />
 			<div
 				aria-hidden
 				className='absolute inset-0 bg-grid-dark bg-grid-md [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]'

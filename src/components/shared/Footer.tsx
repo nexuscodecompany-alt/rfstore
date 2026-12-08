@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { socialLinks } from '../../constants/links';
 import { useLegalPages } from '../../hooks/settings/useLegalPages';
 import { openCookieBanner } from '../../lib/consent';
+import { ChristmasOrnaments, ChristmasSnowCap } from './ChristmasDecor';
 
 export const Footer = () => {
 	const { data: legalPages } = useLegalPages();
@@ -10,6 +11,8 @@ export const Footer = () => {
 
 	return (
 		<footer className='relative section-dark mt-20'>
+			<ChristmasSnowCap />
+			<ChristmasOrnaments short />
 			<div
 				aria-hidden
 				className='absolute inset-0 bg-grid-dark bg-grid-md [mask-image:radial-gradient(ellipse_at_top,black_20%,transparent_70%)]'

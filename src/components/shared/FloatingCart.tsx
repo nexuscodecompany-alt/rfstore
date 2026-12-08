@@ -3,13 +3,14 @@ import { useLocation } from 'react-router-dom';
 import { HiOutlineShoppingBag } from 'react-icons/hi';
 import { useGlobalStore } from '../../store/global.store';
 import { useCartStore } from '../../store/cart.store';
+import { ChristmasHat } from './ChristmasDecor';
 
 // Pasado este scroll el navbar (con su botón de carrito) ya no se ve.
 const SHOW_AFTER_PX = 220;
 
 // Páginas que muestran el botón flotante de WhatsApp abajo a la derecha: ahí
 // el carrito va encima, no tapándolo.
-const WITH_WHATSAPP = new Set(['/', '/tienda']);
+const WITH_WHATSAPP = new Set(['/', '/tienda', '/empresas']);
 
 /** Botón de carrito flotante: aparece cuando el navbar quedó fuera de la vista. */
 export const FloatingCart = () => {
@@ -40,6 +41,7 @@ export const FloatingCart = () => {
 			}`}
 		>
 			<HiOutlineShoppingBag size={24} />
+			<ChristmasHat className='-left-2.5 -top-3.5 h-7 w-8 -rotate-[22deg]' />
 			{totalItems > 0 && (
 				<span className='absolute -right-1 -top-1 grid h-6 min-w-6 place-items-center rounded-full bg-gradient-to-br from-brand-600 to-brand-700 px-1.5 text-xs font-bold text-white ring-2 ring-white'>
 					{totalItems}

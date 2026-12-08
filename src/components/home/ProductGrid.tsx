@@ -4,6 +4,7 @@ import { CardProduct } from '../products/CardProduct';
 import { HiOutlineArrowDown, HiOutlineArrowUp } from 'react-icons/hi2';
 import { salePrice } from '../../helpers';
 import { usePricingConfig } from '../../hooks';
+import { ChristmasHolly } from '../shared/ChristmasDecor';
 
 interface Props {
 	title: string;
@@ -41,7 +42,10 @@ export const ProductGrid = ({ title, products }: Props) => {
 	return (
 		<section className='my-24'>
 			<div className='text-center mb-12 space-y-3'>
-				<p className='section-eyebrow'>Catálogo</p>
+				<p className='section-eyebrow inline-flex items-center gap-1.5'>
+					<ChristmasHolly />
+					Catálogo
+				</p>
 				<h2 className='section-title'>{title}</h2>
 				<div className='mx-auto h-1 w-16 rounded-full bg-gradient-to-r from-brand-500 to-brand-700' />
 			</div>

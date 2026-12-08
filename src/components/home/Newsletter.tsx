@@ -1,8 +1,11 @@
 import { HiArrowRight, HiOutlineEnvelope } from 'react-icons/hi2';
+import { ChristmasOrnaments, ChristmasSnowCap } from '../shared/ChristmasDecor';
 
 export const Newsletter = () => {
 	return (
 		<section className='relative section-dark py-20 mt-10'>
+			<ChristmasSnowCap />
+			<ChristmasOrnaments />
 			<div
 				aria-hidden
 				className='absolute inset-0 bg-grid-dark bg-grid-md [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_70%)]'

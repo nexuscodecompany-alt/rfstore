@@ -13,6 +13,7 @@ import {
 import { MdLaptopMac, MdMonitor, MdOutlineChair, MdInventory2 } from 'react-icons/md';
 import { FaWhatsapp } from 'react-icons/fa';
 import WhatsAppButton from '../components/shared/WhatsAppButton';
+import { ChristmasOrnaments } from '../components/shared/ChristmasDecor';
 
 /**
  * /empresas — ventas a empresas (pedido del dueño 07/12/2026, según su boceto).
@@ -58,6 +59,7 @@ export const EmpresasPage = () => {
 		<div className='space-y-16 pb-16'>
 			{/* Hero */}
 			<section className='relative overflow-hidden rounded-3xl bg-[#0b1630] px-6 py-14 text-white sm:px-12 sm:py-20'>
+				<ChristmasOrnaments side='right' />
 				<div
 					aria-hidden
 					className='pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-brand-600/40 blur-3xl'

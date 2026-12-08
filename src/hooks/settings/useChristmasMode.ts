@@ -23,6 +23,10 @@ export const DEFAULT_CHRISTMAS_MODE: ChristmasMode = {
 };
 
 export const getChristmasMode = async (): Promise<ChristmasMode> => {
+	// Sólo en desarrollo: ?xmas en la URL lo muestra prendido sin tocar la base.
+	if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('xmas')) {
+		return { enabled: true, snow: true, lights: true };
+	}
 	const { data, error } = await supabase
 		.from('app_settings')
 		.select('value')
