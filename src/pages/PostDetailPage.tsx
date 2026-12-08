@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { usePostBySlug } from '../hooks/post/usePostBySlug';
 import { Loader } from '../components/shared/Loader';
+import { useSeo } from '../lib/seo';
 
 const formatDate = (dateString: string) =>
   new Date(dateString).toLocaleDateString('es-ES', {
@@ -11,6 +12,15 @@ const formatDate = (dateString: string) =>
 
 export const PostDetailPage = () => {
   const { post, isLoading, error } = usePostBySlug();
+  useSeo(
+    post
+      ? {
+          title: post.title,
+          description: String((post as { content?: string }).content ?? '').replace(/<[^>]*>/g, ' '),
+          image: post.cover_image_url ?? null,
+        }
+      : null
+  );
 
   if (isLoading) return <Loader />;
 

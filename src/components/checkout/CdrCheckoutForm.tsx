@@ -14,6 +14,7 @@ import {
 } from '../../actions';
 import { useUser, useUsdUyuRate, useShippingRates, usePlacetopayMode, useRoleUser } from '../../hooks';
 import { validateCoupon, type CouponValidation } from '../../actions/coupons';
+import { dlCouponApplied } from '../../lib/analytics';
 import { forgetClaimedCoupon, getMyWelcomeCoupon, promoConditionsText } from '../../actions/signupPromo';
 import { getMyReviewCoupon } from '../../actions/reviews';
 import { CouponCountdown } from '../shared/CouponCountdown';
@@ -274,6 +275,13 @@ export const CdrCheckoutForm = () => {
 			if (res.valid) {
 				setCoupon(res);
 				setCouponMsg(null);
+				// GTM: una vez por código y sesión (las revalidaciones no suman).
+				dlCouponApplied({
+					code: res.code ?? code,
+					discountUsd: Number(res.discount_usd ?? 0),
+					cartValueUsd: totalAmount,
+					freeShipping: res.free_shipping === true,
+				});
 			} else {
 				setCoupon(null);
 				setCouponMsg(res.reason ?? 'Cupón inválido');

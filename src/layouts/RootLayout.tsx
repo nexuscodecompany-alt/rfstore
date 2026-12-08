@@ -11,10 +11,12 @@ import { CookieBanner } from '../components/shared/CookieBanner';
 import { useCartTracking } from '../hooks/useCartTracking';
 import { ChristmasSnow } from '../components/shared/ChristmasDecor';
 import { SignupPromoPopup } from '../components/shared/SignupPromoPopup';
+import { useRouteSeo } from '../lib/seo';
 
 export const RootLayout = () => {
 	const { pathname } = useLocation();
 	useCartTracking();
+	useRouteSeo();
 
 	const isSheetOpen = useGlobalStore(state => state.isSheetOpen);
 	const activeNavMobile = useGlobalStore(

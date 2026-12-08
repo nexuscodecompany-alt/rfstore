@@ -10,6 +10,7 @@ import {
 	userRegisterSchema,
 } from '../lib/validators';
 import { trackCompleteRegistration } from '../lib/pixel';
+import { dlSignUp } from '../lib/analytics';
 
 export const RegisterPage = () => {
 	// ?next=/checkout: el cliente venía a comprar, vuelve ahí al registrarse.
@@ -42,7 +43,10 @@ export const RegisterPage = () => {
 			{ email, password, fullName, phone },
 			{
 				// Meta Pixel: CompleteRegistration al crear la cuenta con éxito.
-				onSuccess: () => trackCompleteRegistration(),
+				onSuccess: () => {
+					trackCompleteRegistration();
+					dlSignUp('registro_web');
+				},
 			}
 		);
 	});

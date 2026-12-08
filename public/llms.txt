@@ -1,0 +1,25 @@
+# RF Store
+
+> Tienda online de tecnología en Uruguay (rfstore.uy). Celulares, notebooks, smartwatches, tablets, PC y hardware, gaming, audio e impresión 3D, con stock real, garantía oficial y envíos a todo el país. Precios en dólares (USD) con IVA incluido.
+
+- Sitio: https://www.rfstore.uy
+- Atención y ventas por WhatsApp: 098 732 327 (+598 98 732 327)
+- Pagos: Mercado Pago, tarjeta de crédito/débito (hasta 18 cuotas con Santander), transferencia bancaria o depósito.
+- Envíos: Montevideo y Canelones con envío propio; resto de Uruguay por agencia.
+- Empresas: cotización a medida, precios preferenciales, renovación tecnológica, preparación de equipos y gestión de garantías.
+
+## Catálogo
+
+- [Tienda (todos los productos)](https://www.rfstore.uy/tienda): catálogo completo con precio y disponibilidad.
+- [Sitemap con todas las fichas de producto](https://www.rfstore.uy/sitemap.xml)
+- [Feed de productos (XML, formato Google Merchant)](https://www.rfstore.uy/feed.xml): id, título, precio, stock, marca y categoría de cada producto, actualizado en vivo.
+
+## Información
+
+- [Empresas](https://www.rfstore.uy/empresas): ventas corporativas y cotizaciones.
+- [Política de envíos](https://www.rfstore.uy/legal/envios)
+- [Preguntas frecuentes](https://www.rfstore.uy/legal/preguntas-frecuentes)
+- [Términos y condiciones](https://www.rfstore.uy/legal/terminos)
+- [Privacidad y cookies](https://www.rfstore.uy/legal/privacidad-y-cookies)
+- [Sobre nosotros](https://www.rfstore.uy/nosotros)
+- [Blog](https://www.rfstore.uy/blog)

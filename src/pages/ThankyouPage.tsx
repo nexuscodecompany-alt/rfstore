@@ -17,6 +17,7 @@ import toast from 'react-hot-toast';
 import { HiOutlineCloudUpload, HiOutlineMail } from 'react-icons/hi';
 import { FaWhatsapp } from 'react-icons/fa';
 import { trackPurchase } from '../lib/pixel';
+import { dlPurchase } from '../lib/analytics';
 
 interface TransferInfo {
 	banco?: string;
@@ -93,6 +94,22 @@ export const ThankyouPage = () => {
 			})),
 			data.totalAmount
 		);
+		// Google Tag Manager: mismo momento, formato GA4 (con cupón y adicionales).
+		dlPurchase({
+			orderId: data.id,
+			valueUsd: data.totalAmount,
+			shippingUsd: data.shipping?.costUsd,
+			discountUsd: data.discountUsd,
+			couponCode: data.couponCode,
+			paymentMethod: data.paymentMethod,
+			items: data.orderItems.map((item: any) => ({
+				id: item.productId || item.productName,
+				name: item.productName,
+				price: item.price,
+				quantity: item.quantity,
+				isExtra: item.isExtra === true,
+			})),
+		});
 	}, [data, ptp?.result]);
 
 	useEffect(() => {

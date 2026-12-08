@@ -4,6 +4,7 @@ import { HiOutlinePlus, HiOutlineCheck, HiOutlineSparkles } from 'react-icons/hi
 import { useCartStore } from '../../store/cart.store';
 import { getCheckoutExtras } from '../../actions/checkoutExtras';
 import { formatMoney, formatPrice } from '../../helpers';
+import { dlExtraAdded } from '../../lib/analytics';
 
 /**
  * "Sumá a tu compra": los accesorios que el panel definió para lo que hay en el
@@ -74,6 +75,14 @@ export const CheckoutExtras = ({
 			stock: e.stock,
 			isExtra: true,
 			extraSource: e.origin,
+		});
+		dlExtraAdded({
+			variantId: e.extra_variant_id,
+			productId: e.product_id,
+			name: e.name,
+			discountPercent: e.discount_percent,
+			priceUsd: e.final_price_usd,
+			origin: e.origin,
 		});
 		toast.success(`${e.name} agregado a tu pedido`, { position: 'bottom-right' });
 	};

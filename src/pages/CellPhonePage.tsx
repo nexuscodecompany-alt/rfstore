@@ -27,6 +27,7 @@ import toast from "react-hot-toast";
 import type { Product } from "../interfaces";
 import { trackViewContent, trackAddToCart } from "../lib/pixel";
 import { InstallmentsInfo } from "../components/shared/InstallmentsInfo";
+import { useSeo } from "../lib/seo";
 
 export const CellPhonePage = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -64,6 +65,22 @@ export const CellPhonePage = () => {
   useEffect(() => {
     resetCounter();
   }, [variant?.id, resetCounter]);
+
+  // SEO: título y descripción reales (Google renderiza la SPA).
+  useSeo(
+    product
+      ? {
+          title: product.name,
+          description:
+            currentPrice > 0
+              ? `${product.name} a USD ${currentPrice.toLocaleString("es-UY")} en RF Store. ${
+                  isOutOfStock ? "Consultá disponibilidad" : "En stock"
+                }, garantía oficial, envío a todo Uruguay y hasta 18 cuotas.`
+              : `${product.name} en RF Store. Garantía oficial y envío a todo Uruguay.`,
+          image: product.images?.[0] ?? null,
+        }
+      : null
+  );
 
   // Meta Pixel: ViewContent al ver la ficha del producto.
   useEffect(() => {

@@ -1,0 +1,40 @@
+# RF Store — https://www.rfstore.uy
+# Buscadores y asistentes de IA son bienvenidos en el catálogo público.
+
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /checkout
+Disallow: /account
+Disallow: /carrito/
+Disallow: /resena/
+Disallow: /baja/
+Disallow: /login
+Disallow: /registro
+Disallow: /recuperar-contrasena
+Disallow: /api/
+# Búsquedas y filtros internos: variantes infinitas de la misma tienda.
+Disallow: /tienda?*q=
+Disallow: /tienda?*page=
+
+# Asistentes de IA (búsqueda y citas): mismo acceso que los buscadores.
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /dashboard
+Disallow: /checkout
+Disallow: /account
+Disallow: /carrito/
+Disallow: /resena/
+Disallow: /baja/
+Disallow: /api/
+
+Sitemap: https://www.rfstore.uy/sitemap.xml

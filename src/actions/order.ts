@@ -107,7 +107,7 @@ export const getOrderById = async (orderId: number) => {
 				shipping_zone, shipping_barrio, shipping_department, shipping_cost_usd,
 				discount_usd, coupon_code,
 				addresses:addresses(*),
-				order_items:order_items(quantity, price, variants(color_name, storage, products(id, name, images)))
+				order_items:order_items(quantity, price, is_extra, variants(color_name, storage, products(id, name, images)))
 			`
 		)
 		.eq('id', orderId)
@@ -128,6 +128,7 @@ export const getOrderById = async (orderId: number) => {
 			productName: item.variants?.products?.name || '',
 			price: item.price,
 			quantity: item.quantity,
+			isExtra: item.is_extra === true,
 			color_name: item.variants ? item.variants.color_name : '',
 			storage: item.variants ? item.variants.storage : '',
 		})),
