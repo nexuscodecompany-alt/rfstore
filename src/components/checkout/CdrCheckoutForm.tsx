@@ -979,7 +979,17 @@ export const CdrCheckoutForm = () => {
 					</div>
 					{invoiceCurrency === 'UYU' && (
 						<span className='block text-xs text-ink-500'>
-							Se factura en pesos al dólar BROU del día de la compra.
+							{totalUyu !== null
+								? `Tu factura sale por UYU ${totalUyu.toLocaleString('es-UY')} (al dólar BROU de hoy). `
+								: 'Se factura en pesos al dólar BROU del día de la compra. '}
+							{method === 'mercadopago'
+								? 'MercadoPago cobra en pesos.'
+								: 'El pago se hace en dólares; sólo la factura va en pesos.'}
+						</span>
+					)}
+					{invoiceCurrency === 'USD' && method === 'mercadopago' && (
+						<span className='block text-xs text-ink-500'>
+							MercadoPago cobra en pesos; la factura sale en dólares.
 						</span>
 					)}
 				</div>
@@ -1518,6 +1528,20 @@ export const CdrCheckoutForm = () => {
 						)}
 					</div>
 				</div>
+				{/* Factura en pesos con un cobro en dólares: que se vea en pesos qué
+				    va a decir la factura, y que el pago sigue siendo en dólares. */}
+				{invoiceCurrency === 'UYU' && method !== 'mercadopago' && totalUyu !== null && fx && (
+					<div className='mt-2 rounded-md bg-sky-50 px-3 py-2 text-[12px] leading-relaxed text-sky-900'>
+						<div className='flex items-center justify-between gap-3 font-semibold'>
+							<span>Tu factura (en pesos)</span>
+							<span className='tabular-nums'>UYU {totalUyu.toLocaleString('es-UY')}</span>
+						</div>
+						<p className='mt-0.5 text-sky-800'>
+							Al dólar BROU de hoy ({fx.rate.toFixed(2)}). El pago se hace en dólares
+							{esHibrido ? ' (tarjeta y transferencia)' : ''}: {formatMoney(grandTotalUsd)}.
+						</p>
+					</div>
+				)}
 			</div>
 
 			<button
