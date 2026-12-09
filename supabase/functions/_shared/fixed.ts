@@ -159,16 +159,19 @@ export async function loadInvoiceConfig(supabase: SupabaseClient): Promise<Invoi
 const CANCEL_STATES = ['cancelado', 'rechazado', 'expirado', 'cancelled'];
 
 /**
- * Moneda del comprobante = la moneda en que se cobró la orden.
+ * Moneda del comprobante.
  * - Mercado Libre y ventas manuales: la moneda de la venta (ml_currency).
- * - Web con MercadoPago o tarjeta (Getnet): se cobró en pesos (total_original).
- * - Web con transferencia, depósito o pago combinado: en dólares.
+ * - Web: la que eligió el cliente en el checkout (orders.invoice_currency,
+ *   desde el 09/12/2026). Si no eligió (órdenes viejas), la moneda del cobro:
+ *   MercadoPago cobra en pesos (total_original); Getnet cobra en DÓLARES desde
+ *   el 07/12/2026; transferencia, depósito y pago combinado, en dólares.
  */
 export function invoiceCurrency(o: any): 'UYU' | 'USD' {
 	const channel = String(o.channel ?? 'web');
 	if (channel === 'ml' || channel === 'manual') return o.ml_currency === 'UYU' ? 'UYU' : 'USD';
+	if (o.invoice_currency === 'UYU' || o.invoice_currency === 'USD') return o.invoice_currency;
 	const method = String(o.payment_method ?? '');
-	if ((method === 'mercadopago' || method === 'placetopay') && Number(o.total_original) > 0) return 'UYU';
+	if (method === 'mercadopago' && Number(o.total_original) > 0) return 'UYU';
 	return 'USD';
 }
 
@@ -368,7 +371,7 @@ export async function buildDraft(
 		.select(`id, channel, status, payment_method, payment_status, total_amount, total_original, fx_rate, ml_currency,
 			shipping_cost_usd, shipping_department, discount_usd, coupon_code, manual_description, ml_order_id,
 			invoice_requested, invoice_rut, invoice_business_name, invoice_trade_name, invoice_address,
-			invoice_city, invoice_state, invoice_email,
+			invoice_city, invoice_state, invoice_email, invoice_currency,
 			customers(full_name, email, phone, document_ci),
 			addresses(address_line1, address_line2, city, state),
 			sale_concepts:concept_id(name),

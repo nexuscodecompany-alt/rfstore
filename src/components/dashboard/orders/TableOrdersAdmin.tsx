@@ -208,7 +208,7 @@ export const TableOrdersAdmin = ({ orders, onManualClick }: Props) => {
 			// hay que decirlo antes para que el admin no crea que lo está cerrando.
 			const esHibrido = o.payment_method === 'hybrid';
 			const mensaje = esHibrido
-				? `El pedido #${o.id} es de PAGO COMBINADO.\n\nAl confirmar se registra sólo la parte que vino por TRANSFERENCIA. Si la de MercadoPago todavía no se acreditó, el pedido queda en Pendiente y no se despacha.\n\n¿Ya recibiste la transferencia?`
+				? `El pedido #${o.id} es de PAGO COMBINADO.\n\nAl confirmar se registra sólo la parte que vino por TRANSFERENCIA. Si la parte con tarjeta todavía no se acreditó, el pedido queda en Pendiente y no se despacha.\n\n¿Ya recibiste la transferencia?`
 				: `El pedido #${o.id} se pagó por ${
 						o.payment_method === 'deposit'
 							? 'depósito'

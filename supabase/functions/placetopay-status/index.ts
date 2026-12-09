@@ -1,4 +1,7 @@
 // deno-lint-ignore-file no-explicit-any
+// placetopay-status v3 (2026-12-09): también pagos combinados con Getnet. Ahí
+// 'paid' = entró la parte con tarjeta (paid_mp_usd > 0); 'rejected' = la última
+// sesión se rechazó o venció (el pedido sigue vivo y se puede reintentar).
 // placetopay-status v2 (2026-11-24): devuelve el comprobante de la transacción
 // (referencia, fecha, monto, autorización, recibo, franquicia, banco) para la
 // página de respuesta, como pide la homologación de Getnet.
@@ -41,7 +44,7 @@ Deno.serve(async req => {
 
 		const { data: order } = await admin
 			.from('orders')
-			.select('id, status, payment_method, payment_status, customers(user_id)')
+			.select('id, status, payment_method, payment_status, payment_split, customers(user_id)')
 			.eq('id', orderId)
 			.maybeSingle();
 		const cust: any = Array.isArray(order?.customers) ? order?.customers[0] : order?.customers;
@@ -51,7 +54,8 @@ Deno.serve(async req => {
 			allowed = !!role;
 		}
 		if (!order || !allowed) return json({ error: 'Pedido no encontrado' }, 404);
-		if (order.payment_method !== 'placetopay') return json({ error: 'El pedido no es de pago con tarjeta' }, 400);
+		const isHybrid = order.payment_method === 'hybrid' && (order.payment_split as any)?.card === 'placetopay';
+		if (order.payment_method !== 'placetopay' && !isHybrid) return json({ error: 'El pedido no es de pago con tarjeta' }, 400);
 
 		const { data: s } = await admin
 			.from('placetopay_sessions')
@@ -69,7 +73,7 @@ Deno.serve(async req => {
 			}
 		}
 
-		const { data: o2 } = await admin.from('orders').select('status, payment_status').eq('id', orderId).single();
+		const { data: o2 } = await admin.from('orders').select('status, payment_status, paid_mp_usd').eq('id', orderId).single();
 		const { data: s2 } = await admin
 			.from('placetopay_sessions')
 			.select('reference, request_id, status, message, status_date, payment_method_name, franchise, issuer_name, last_digits, authorization_code, receipt, internal_reference, currency, amount, paid_amount, process_url, expires_at, created_at')
@@ -79,7 +83,13 @@ Deno.serve(async req => {
 			.maybeSingle();
 
 		// Resultado para la pantalla: paid | rejected | pending
-		const result = o2?.payment_status === 'paid'
+		const result = isHybrid
+			? (Number(o2?.paid_mp_usd) > 0
+				? 'paid'
+				: (['rechazado', 'expirado', 'cancelado'].includes(String(o2?.status)) || !s2 || ['REJECTED', 'PARTIAL_EXPIRED'].includes(s2.status) || (s2.status === 'PENDING' && s2.expires_at && new Date(s2.expires_at).getTime() < Date.now()))
+				? 'rejected'
+				: 'pending')
+			: o2?.payment_status === 'paid'
 			? 'paid'
 			: (o2?.payment_status === 'rejected' || ['rechazado', 'expirado', 'cancelado'].includes(String(o2?.status)) || (s2 && ['REJECTED', 'PARTIAL_EXPIRED'].includes(s2.status)))
 			? 'rejected'
@@ -87,6 +97,7 @@ Deno.serve(async req => {
 
 		return json({
 			result,
+			hybrid: isHybrid,
 			order_status: o2?.status ?? null,
 			session_status: s2?.status ?? null,
 			message: s2?.message ?? null,

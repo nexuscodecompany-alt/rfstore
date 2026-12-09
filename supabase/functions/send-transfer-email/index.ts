@@ -126,6 +126,8 @@ interface ShippingCtx {
  */
 interface HybridCtx {
 	mpUsd: number;
+	/** Por dónde va la parte con tarjeta: 'MercadoPago' o 'tarjeta (Getnet)'. */
+	cardLabel: string;
 	transferUsd: number;
 }
 
@@ -221,7 +223,7 @@ function renderEmail(opts: {
 			? sumRow(`Descuento${shipping.couponCode ? ` (${shipping.couponCode})` : ''}`, `- USD ${shipping.discountUsd.toFixed(0)}`)
 			: '',
 		sumRow('Total del pedido', totalUsdLabel, true),
-		hybrid ? sumRow('  · Con MercadoPago', `USD ${hybrid.mpUsd.toFixed(2)}`) : '',
+		hybrid ? sumRow(`  · Con ${hybrid.cardLabel}`, `USD ${hybrid.mpUsd.toFixed(2)}`) : '',
 		hybrid ? sumRow('  · Por transferencia', `USD ${hybrid.transferUsd.toFixed(2)}`) : '',
 	].join('');
 	const shipNoteHtml = ship.note
@@ -233,7 +235,7 @@ function renderEmail(opts: {
 		? `<table width="100%" cellpadding="0" cellspacing="0" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;margin-bottom:24px;">
         <tr><td style="padding:14px 16px;color:#1e3a8a;font-size:13.5px;line-height:1.6;">
           <b>Tu pedido es con pago combinado.</b><br>
-          Vas a abonar <b>USD ${hybrid.mpUsd.toFixed(2)}</b> con MercadoPago y
+          Vas a abonar <b>USD ${hybrid.mpUsd.toFixed(2)}</b> con ${hybrid.cardLabel} y
           <b>USD ${hybrid.transferUsd.toFixed(2)}</b> por transferencia bancaria.<br><br>
           <b>El pedido se procesa una vez acreditados los dos pagos.</b><br>
           Te lo reservamos por <b>24 horas</b>: si en ese plazo no entran las dos partes,
@@ -261,7 +263,7 @@ function renderEmail(opts: {
 		? 'Dónde depositar'
 		: 'Datos para transferir';
 	const introAccion = hybrid
-		? 'Te dejamos los datos para la <b>parte que abonás por transferencia</b>. La parte con tarjeta la pagás desde MercadoPago.'
+		? `Te dejamos los datos para la <b>parte que abonás por transferencia</b>. La parte con tarjeta la pagás desde ${hybrid.cardLabel === 'MercadoPago' ? 'MercadoPago' : 'la página de pago de Getnet'}.`
 		: isDeposit
 		? 'Te dejamos los datos para que hagas el <b>depósito en Abitab o Redpagos</b>.'
 		: 'Te dejamos los datos para que hagas la <b>transferencia bancaria</b>.';
@@ -321,7 +323,7 @@ function renderEmail(opts: {
 		: totalUsdLabel;
 	const rowsText = rows.map(([l, v]) => `${l}: ${v}`).join('\n');
 	const hybridText = hybrid
-		? `\nPAGO COMBINADO\nCon MercadoPago: USD ${hybrid.mpUsd.toFixed(2)}\nPor transferencia: USD ${hybrid.transferUsd.toFixed(2)}\nEl pedido se procesa una vez acreditados los dos pagos.\nTe lo reservamos por 24 horas.\n`
+		? `\nPAGO COMBINADO\nCon ${hybrid.cardLabel}: USD ${hybrid.mpUsd.toFixed(2)}\nPor transferencia: USD ${hybrid.transferUsd.toFixed(2)}\nEl pedido se procesa una vez acreditados los dos pagos.\nTe lo reservamos por 24 horas.\n`
 		: '';
 	const invoiceText = invoice
 		? `\nFactura a nombre de ${invoice.businessName} (RUT ${invoice.rut})${invoice.email ? ` — se envia a ${invoice.email}` : ''}\n`
@@ -377,7 +379,7 @@ function renderAdminEmail(opts: {
 }): { subject: string; html: string; text: string } {
 	const { orderId, method, customerName, customerEmail, totalUsd, totalUyu, items, shipping, hybrid, invoice } = opts;
 	const metodo = hybrid
-		? 'PAGO COMBINADO (MercadoPago + transferencia)'
+		? `PAGO COMBINADO (${hybrid.cardLabel} + transferencia)`
 		: method === 'deposit'
 		? 'Depósito (Abitab / Redpagos)'
 		: 'Transferencia bancaria';
@@ -399,7 +401,7 @@ function renderAdminEmail(opts: {
 		? `<table width="100%" cellpadding="0" cellspacing="0" style="background:#fef2f2;border:2px solid #fca5a5;border-radius:8px;margin-bottom:18px;">
         <tr><td style="padding:14px 16px;color:#7f1d1d;font-size:13.5px;line-height:1.6;">
           <b>ATENCIÓN: este pedido se paga en DOS partes.</b><br>
-          • MercadoPago: <b>USD ${hybrid.mpUsd.toFixed(2)}</b><br>
+          • ${hybrid.cardLabel}: <b>USD ${hybrid.mpUsd.toFixed(2)}</b><br>
           • Transferencia: <b>USD ${hybrid.transferUsd.toFixed(2)}</b><br><br>
           El pedido queda en <b>Pendiente</b> y NO se despacha hasta que estén acreditadas
           las dos. Cuando entre la transferencia, confirmala en el panel: si con eso se
@@ -452,7 +454,7 @@ function renderAdminEmail(opts: {
       </table>
     </td></tr></table></body></html>`;
 	const hybridText = hybrid
-		? `\nATENCION: PAGO COMBINADO. MercadoPago USD ${hybrid.mpUsd.toFixed(2)} + Transferencia USD ${hybrid.transferUsd.toFixed(2)}.\nNO despachar hasta que esten acreditadas las dos partes.\n`
+		? `\nATENCION: PAGO COMBINADO. ${hybrid.cardLabel} USD ${hybrid.mpUsd.toFixed(2)} + Transferencia USD ${hybrid.transferUsd.toFixed(2)}.\nNO despachar hasta que esten acreditadas las dos partes.\n`
 		: '';
 	const invoiceText = invoice
 		? `\nPIDE FACTURA CON RUT\nRUT: ${invoice.rut}\nRazon social: ${invoice.businessName}\nDomicilio: ${invoice.address}\n${invoice.email ? `Enviar a: ${invoice.email}\n` : ''}`
@@ -619,6 +621,7 @@ Deno.serve(async req => {
 			rawMethod === 'hybrid'
 				? {
 						mpUsd: Number((order.payment_split as any)?.mercadopago) || 0,
+						cardLabel: (order.payment_split as any)?.card === 'placetopay' ? 'tarjeta (Getnet)' : 'MercadoPago',
 						transferUsd: Number((order.payment_split as any)?.transfer) || 0,
 				  }
 				: null;

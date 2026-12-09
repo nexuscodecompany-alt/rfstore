@@ -147,6 +147,13 @@ export const CdrCheckoutForm = () => {
 	const [splitMp, setSplitMp] = useState('');
 	const [splitTr, setSplitTr] = useState('');
 	const esHibrido = method === 'hybrid';
+	// La parte con tarjeta del combinado puede ir por Getnet o por MercadoPago
+	// (09/12/2026). El monto de esa parte viaja igual como `mercadopago` en el
+	// desglose (campo de siempre); `card` dice por dónde se cobra.
+	const [hybridCard, setHybridCard] = useState<'placetopay' | 'mercadopago'>('mercadopago');
+	const hybridCardEfectiva: 'placetopay' | 'mercadopago' =
+		hybridCard === 'placetopay' && showPlacetopay ? 'placetopay' : 'mercadopago';
+	const hybridCardLabel = hybridCardEfectiva === 'placetopay' ? 'tarjeta' : 'MercadoPago';
 
 	const nMp = Number(splitMp.replace(',', '.')) || 0;
 	const nTr = Number(splitTr.replace(',', '.')) || 0;
@@ -175,6 +182,13 @@ export const CdrCheckoutForm = () => {
 			if (nTr > 0 && resto > 0) setSplitMp(String(resto));
 		}
 	};
+
+	/* ---------------- Moneda de la factura ----------------------------------- */
+	// El cliente elige en qué moneda le facturamos (09/12/2026). Mientras no la
+	// toque, sigue al medio de pago: MercadoPago cobra en pesos; el resto, en dólares.
+	const [invoiceCurrencyPicked, setInvoiceCurrencyPicked] = useState<'UYU' | 'USD' | null>(null);
+	const invoiceCurrency: 'UYU' | 'USD' =
+		invoiceCurrencyPicked ?? (method === 'mercadopago' ? 'UYU' : 'USD');
 
 	/* ---------------- Factura con RUT ---------------------------------------- */
 	const [wantsInvoice, setWantsInvoice] = useState(false);
@@ -601,6 +615,17 @@ export const CdrCheckoutForm = () => {
 					coupon_code: coupon?.valid ? coupon.code : undefined,
 					invoice: datosFactura(),
 				});
+				// Moneda de la factura: la orden ya existe; si no se pudo guardar, la
+				// compra sigue igual (el admin la puede elegir al facturar).
+				try {
+					// eslint-disable-next-line @typescript-eslint/no-explicit-any
+					await (supabase as any).rpc('set_order_invoice_currency', {
+						p_order_id: res.order_id,
+						p_currency: invoiceCurrency,
+					});
+				} catch (curErr) {
+					console.warn('moneda de la factura:', curErr);
+				}
 				// NO limpiamos el carrito acá. Si limpiáramos antes del redirect,
 				// la CheckoutPage re-renderizaría mostrando "carrito vacío" por una
 				// fracción de segundo. El carrito se limpia en ThankyouPage cuando
@@ -638,10 +663,13 @@ export const CdrCheckoutForm = () => {
 				// null = el servidor calcula el envío desde el departamento.
 				p_shipping_cost_usd: null,
 					p_coupon_code: coupon?.valid ? coupon.code : null,
-				p_invoice: datosFactura(),
+				// La moneda de la factura viaja siempre (pida o no factura con RUT).
+				p_invoice: { ...(datosFactura() ?? { requested: false }), currency: invoiceCurrency },
 				// El servidor revalida que el reparto cubra el total que ÉL calcula:
 				// si el cliente sumó un extra y no se recalculó, la orden no entra.
-				p_payment_split: esHibrido ? { mercadopago: nMp, transfer: nTr } : null,
+				p_payment_split: esHibrido
+					? { mercadopago: nMp, transfer: nTr, card: hybridCardEfectiva }
+					: null,
 			});
 			if (rpcErr) throw new Error(rpcErr.message);
 			const orderId = orderIdData as number;
@@ -674,6 +702,24 @@ export const CdrCheckoutForm = () => {
 			// La orden ya existe y reservó el stock; acá sólo se pide la preferencia
 			// por el monto de esa parte y se manda al cliente a pagarla. El mail con
 			// los datos de la transferencia ya salió arriba.
+			if (esHibrido && hybridCardEfectiva === 'placetopay') {
+				// Parte con tarjeta por Getnet: misma idea, se pide la sesión sólo por
+				// ese monto. Si no abre, el pedido queda vivo (stock reservado y datos
+				// de la transferencia ya enviados) y se reintenta desde la página de gracias.
+				guardarCuponRecuperado(null);
+				try {
+					const ses = await createPlacetopaySession(orderId);
+					window.location.href = ses.process_url;
+					return;
+				} catch (ptpErr) {
+					console.warn('sesión Getnet del pago combinado:', ptpErr);
+					toast.error(
+						'Registramos tu pedido, pero no pudimos abrir el pago con tarjeta. Podés reintentarlo desde la próxima pantalla.'
+					);
+					navigate(`/checkout/${orderId}/thank-you?pago=tarjeta`);
+					return;
+				}
+			}
 			if (esHibrido) {
 				guardarCuponRecuperado(null);
 				try {
@@ -904,6 +950,40 @@ export const CdrCheckoutForm = () => {
 			    sin RUT, razón social y domicilio fiscal el comprobante no se puede
 			    emitir, así que son obligatorios apenas se tilda la casilla. */}
 			<section className='space-y-3'>
+				{/* Moneda de la factura (ticket o e-Factura): la elige el cliente. */}
+				<div className='space-y-1.5'>
+					<span className='block font-medium'>¿En qué moneda querés la factura?</span>
+					<div className='flex flex-wrap gap-2'>
+						{(
+							[
+								['UYU', 'Pesos uruguayos'],
+								['USD', 'Dólares'],
+							] as const
+						).map(([val, label]) => (
+							<label
+								key={val}
+								className={`flex cursor-pointer items-center gap-2 rounded border px-3 py-2 text-sm ${
+									invoiceCurrency === val ? 'border-brand-400 bg-brand-50/50 font-semibold' : ''
+								}`}
+							>
+								<input
+									type='radio'
+									name='invoiceCurrency'
+									value={val}
+									checked={invoiceCurrency === val}
+									onChange={() => setInvoiceCurrencyPicked(val)}
+								/>
+								{label}
+							</label>
+						))}
+					</div>
+					{invoiceCurrency === 'UYU' && (
+						<span className='block text-xs text-ink-500'>
+							Se factura en pesos al dólar BROU del día de la compra.
+						</span>
+					)}
+				</div>
+
 				<label className='flex items-start gap-2 cursor-pointer'>
 					<input
 						type='checkbox'
@@ -1099,7 +1179,15 @@ export const CdrCheckoutForm = () => {
 							type='checkbox'
 							checked={esHibrido}
 							onChange={e => {
-								setMethod(e.target.checked ? 'hybrid' : 'mercadopago');
+								setMethod(
+									e.target.checked
+										? 'hybrid'
+										: showPlacetopay
+										? 'placetopay'
+										: 'mercadopago'
+								);
+								// Getnet primero si está disponible (menos comisión).
+								setHybridCard(showPlacetopay ? 'placetopay' : 'mercadopago');
 								setSplitMp('');
 								setSplitTr('');
 							}}
@@ -1107,7 +1195,7 @@ export const CdrCheckoutForm = () => {
 						/>
 						<span>
 							<span className='block font-medium'>
-								Pago combinado: MercadoPago + transferencia
+								Pago combinado: tarjeta + transferencia
 							</span>
 							<span className='block text-xs text-ink-500'>
 								Pagás una parte con tarjeta y el resto por transferencia.
@@ -1123,10 +1211,42 @@ export const CdrCheckoutForm = () => {
 							medios. Completá uno y el otro se calcula solo.
 						</p>
 
+						{showPlacetopay && (
+							<div className='space-y-1.5'>
+								<span className='block text-xs font-semibold text-ink-700'>
+									La parte con tarjeta la pagás con:
+								</span>
+								<div className='flex flex-wrap gap-2'>
+									{(
+										[
+											['placetopay', 'Tarjeta de crédito o débito'],
+											['mercadopago', 'MercadoPago'],
+										] as const
+									).map(([val, label]) => (
+										<label
+											key={val}
+											className={`flex cursor-pointer items-center gap-2 rounded border bg-white px-3 py-2 text-sm ${
+												hybridCardEfectiva === val ? 'border-brand-400 font-semibold' : ''
+											}`}
+										>
+											<input
+												type='radio'
+												name='hybridCard'
+												value={val}
+												checked={hybridCardEfectiva === val}
+												onChange={() => setHybridCard(val)}
+											/>
+											{label}
+										</label>
+									))}
+								</div>
+							</div>
+						)}
+
 						<div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
 							<label className='block'>
 								<span className='mb-1 block text-xs font-semibold text-ink-700'>
-									Con MercadoPago (USD)
+									Con {hybridCardLabel} (USD)
 								</span>
 								<input
 									type='text'
@@ -1157,7 +1277,7 @@ export const CdrCheckoutForm = () => {
 						{/* Estado del reparto, siempre a la vista. */}
 						{splitOk ? (
 							<p className='rounded-md bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800'>
-								✓ El reparto cubre el total: {formatPrice(nMp)} con MercadoPago y{' '}
+								✓ El reparto cubre el total: {formatPrice(nMp)} con {hybridCardLabel} y{' '}
 								{formatPrice(nTr)} por transferencia.
 							</p>
 						) : (
@@ -1173,7 +1293,8 @@ export const CdrCheckoutForm = () => {
 						<p className='text-xs text-ink-600'>
 							Tu pedido queda <b>reservado 24 horas</b> y se procesa cuando estén
 							acreditados los dos pagos. Después de confirmar te mostramos los datos
-							para la transferencia y te llevamos a MercadoPago.
+							para la transferencia y te llevamos a pagar la parte con{' '}
+							{hybridCardEfectiva === 'placetopay' ? 'tarjeta' : 'MercadoPago'}.
 						</p>
 					</div>
 				)}

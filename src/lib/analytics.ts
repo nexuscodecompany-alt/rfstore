@@ -7,13 +7,20 @@
 /*  Eventos:                                                                 */
 /*    cupon_aplicado      -> apply_coupon devolvió valid:true [checkout]     */
 /*    adicional_agregado  -> se sumó algo desde "Sumá a tu compra"           */
-/*    purchase            -> compra confirmada (formato estándar GA4)        */
+/*    purchase            -> compra PAGADA (formato estándar GA4). Desde el  */
+/*                           09/12/2026 sólo con el pago aprobado (antes     */
+/*                           salía también con MP rechazado/pendiente).      */
+/*    pedido_transferencia-> pedido por transferencia/depósito/combinado     */
+/*                           registrado y todavía SIN cobrar.                */
 /*    sign_up             -> alta de cuenta (mismo momento que Meta)         */
 /*                                                                          */
 /*  Seguridad / privacidad:                                                  */
 /*   - Son sólo informativos: el total y los descuentos los calcula SIEMPRE  */
 /*     el servidor; tocar el dataLayer no cambia nada de lo que se cobra.    */
-/*   - Cero datos personales (ni nombre, ni mail, ni teléfono).              */
+/*   - Datos personales: SÓLO mail y teléfono del comprador dentro de        */
+/*     `purchase` (user_data), para las conversiones mejoradas de Google Ads  */
+/*     (pedido de la agencia, aprobado por RF el 09/12/2026). Google los      */
+/*     cifra (hash) antes de usarlos. En ningún otro evento.                  */
 /*   - Los cupones PERSONALES (bienvenida, reseña, carrito abandonado) son   */
 /*     de un solo uso y están atados a un mail: de esos sólo se manda el     */
 /*     TIPO, nunca el código. El código sólo viaja en cupones de campaña.    */
@@ -118,9 +125,33 @@ export const dlExtraAdded = (p: {
 		currency: 'USD',
 	});
 
+/** Teléfono en formato internacional (+598…), como lo pide Google. '' si no se puede. */
+export const toE164Uy = (raw: string | null | undefined): string => {
+	const t = String(raw ?? '').trim();
+	if (!t) return '';
+	let d = t.replace(/\D/g, '');
+	if (t.startsWith('+')) return d.length >= 8 && d.length <= 15 ? `+${d}` : '';
+	if (d.startsWith('00')) d = d.slice(2);
+	if (d.startsWith('598')) return d.length >= 11 && d.length <= 12 ? `+${d}` : '';
+	if (d.startsWith('0')) d = d.slice(1);
+	// Celular (9XXXXXXX) o fijo (2/4XXXXXXX): 8 dígitos sin el 0.
+	return d.length === 8 ? `+598${d}` : '';
+};
+
+const userData = (u?: { email?: string | null; phone?: string | null }) => {
+	if (!u) return undefined;
+	const email = String(u.email ?? '').trim().toLowerCase();
+	const phone = toE164Uy(u.phone);
+	const out: Record<string, string> = {};
+	if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) out.email = email;
+	if (phone) out.phone_number = phone;
+	return Object.keys(out).length ? out : undefined;
+};
+
 /**
  * 3) Compra — evento estándar GA4 `purchase` (GA lo reconoce sin configurar
  * nada extra). Deduplicado por orden: refrescar la página de gracias no suma.
+ * Llamarlo SÓLO con el pago aprobado.
  */
 export const dlPurchase = (p: {
 	orderId: string | number;
@@ -130,6 +161,8 @@ export const dlPurchase = (p: {
 	couponCode?: string | null;
 	paymentMethod?: string | null;
 	items: { id: string; name: string; price: number; quantity: number; isExtra?: boolean }[];
+	/** Comprador, para las conversiones mejoradas de Google Ads. */
+	customer?: { email?: string | null; phone?: string | null };
 }): void => {
 	if (!once(`dl_purchase_${p.orderId}`)) return;
 	const kind = couponKind(p.couponCode);
@@ -140,6 +173,7 @@ export const dlPurchase = (p: {
 		coupon: publicCouponCode(p.couponCode),
 		coupon_type: kind || 'ninguno',
 		payment_type: p.paymentMethod ?? undefined,
+		user_data: userData(p.customer),
 		ecommerce: {
 			transaction_id: String(p.orderId),
 			value: round2(p.valueUsd),
@@ -155,6 +189,26 @@ export const dlPurchase = (p: {
 				item_category5: i.isExtra ? 'adicional' : undefined,
 			})),
 		},
+	});
+};
+
+/**
+ * 3b) Pedido por transferencia / depósito / pago combinado: quedó registrado
+ * pero la plata todavía no entró (la confirma el admin a mano). NO es una compra:
+ * por eso va aparte y no como `purchase`. Una vez por orden.
+ */
+export const dlPendingPaymentOrder = (p: {
+	orderId: string | number;
+	valueUsd: number;
+	paymentMethod?: string | null;
+}): void => {
+	if (!once(`dl_pending_${p.orderId}`)) return;
+	push({
+		event: 'pedido_transferencia',
+		transaction_id: String(p.orderId),
+		value: round2(p.valueUsd),
+		currency: 'USD',
+		payment_type: p.paymentMethod ?? undefined,
 	});
 };
 

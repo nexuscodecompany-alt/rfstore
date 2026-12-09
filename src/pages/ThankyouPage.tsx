@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useOrder, useUser, useUsdUyuRate } from '../hooks';
 import { Loader } from '../components/shared/Loader';
 import { CiCircleCheck } from 'react-icons/ci';
@@ -9,6 +9,7 @@ import {
 	uploadPaymentProof,
 	notifyPaymentProofUploaded,
 	getPlacetopayStatus,
+	createPlacetopaySession,
 	type PlacetopayStatus,
 } from '../actions';
 import { useCartStore } from '../store/cart.store';
@@ -17,7 +18,7 @@ import toast from 'react-hot-toast';
 import { HiOutlineCloudUpload, HiOutlineMail } from 'react-icons/hi';
 import { FaWhatsapp } from 'react-icons/fa';
 import { trackPurchase } from '../lib/pixel';
-import { dlPurchase } from '../lib/analytics';
+import { dlPurchase, dlPendingPaymentOrder } from '../lib/analytics';
 
 interface TransferInfo {
 	banco?: string;
@@ -32,7 +33,24 @@ interface TransferInfo {
 export const ThankyouPage = () => {
 	const { id } = useParams<{ id: string }>();
 
-	const { data, isLoading, isError } = useOrder(Number(id));
+	const [searchParams] = useSearchParams();
+	// MercadoPago: el aviso de pago (webhook) suele llegar unos segundos DESPUÉS
+	// de que el cliente vuelve. Mientras la orden no figure paga, se vuelve a
+	// leer cada 4 s (hasta 3 minutos) para poder contar la compra recién ahí.
+	const [mpPollUntil] = useState(() => Date.now() + 3 * 60_000);
+	const [mpPolling, setMpPolling] = useState(true);
+	const { data, isLoading, isError } = useOrder(Number(id), {
+		refetchInterval: mpPolling ? 4000 : false,
+	});
+	useEffect(() => {
+		if (!data) return;
+		const esperandoMp =
+			data.paymentMethod === 'mercadopago' &&
+			data.paymentStatus !== 'paid' &&
+			searchParams.get('status') !== 'failure' &&
+			Date.now() < mpPollUntil;
+		if (!esperandoMp) setMpPolling(false);
+	}, [data, searchParams, mpPollUntil]);
 	const { isLoading: isLoadingSession } = useUser();
 	const [transferInfo, setTransferInfo] = useState<TransferInfo | null>(null);
 	const { data: fx } = useUsdUyuRate();
@@ -41,7 +59,10 @@ export const ThankyouPage = () => {
 	// Pago con tarjeta (Getnet): el resultado se consulta al servidor, que a su
 	// vez le pregunta a Placetopay si todavía no llegó el aviso.
 	const [ptp, setPtp] = useState<PlacetopayStatus | null>(null);
-	const isPtp = data?.paymentMethod === 'placetopay';
+	// Pago combinado con la parte de tarjeta por Getnet: se consulta igual.
+	const isPtpHybrid =
+		data?.paymentMethod === 'hybrid' && data?.paymentSplit?.card === 'placetopay';
+	const isPtp = data?.paymentMethod === 'placetopay' || isPtpHybrid;
 	useEffect(() => {
 		if (!isPtp || !data) return;
 		let stop = false;
@@ -74,16 +95,38 @@ export const ThankyouPage = () => {
 	// volver a intentar.
 	useEffect(() => {
 		if (!data) return; // hasta saber el medio de pago
-		if (isPtp && ptp?.result !== 'paid') return;
+		// En el combinado el pedido ya existe y sigue vivo aunque la tarjeta falle:
+		// el carrito se limpia igual (se reintenta la tarjeta desde acá).
+		if (isPtp && !isPtpHybrid && ptp?.result !== 'paid') return;
 		cleanCart();
-	}, [cleanCart, data, isPtp, ptp]);
+	}, [cleanCart, data, isPtp, isPtpHybrid, ptp]);
 
-	// Meta Pixel: Purchase cuando la orden confirmada está cargada.
-	// trackPurchase deduplica por id de orden (no cuenta de más si refrescan).
+	// Compra (Meta Pixel `Purchase` + GTM `purchase`): SÓLO con el pago aprobado
+	// (09/12/2026). Antes salía apenas cargaba la página, y MercadoPago trae acá
+	// también los pagos rechazados y pendientes. Se deduplica por orden.
+	//  - MercadoPago: cuando la orden figura paga (el aviso puede tardar: ver mpPolling).
+	//  - Getnet: cuando la consulta del pago da aprobado.
+	//  - Transferencia, depósito y combinado: la plata no entró todavía (la
+	//    confirma el admin): va el evento aparte `pedido_transferencia`.
 	useEffect(() => {
 		if (!data) return;
-		// Con tarjeta (Getnet) sólo cuenta como compra si el pago se aprobó.
-		if (data.paymentMethod === 'placetopay' && ptp?.result !== 'paid') return;
+		const pagada =
+			data.paymentStatus === 'paid' ||
+			(data.paymentMethod === 'placetopay' && ptp?.result === 'paid');
+		if (!pagada) {
+			if (
+				data.paymentMethod === 'transfer' ||
+				data.paymentMethod === 'deposit' ||
+				data.paymentMethod === 'hybrid'
+			) {
+				dlPendingPaymentOrder({
+					orderId: data.id,
+					valueUsd: data.totalAmount,
+					paymentMethod: data.paymentMethod,
+				});
+			}
+			return;
+		}
 		trackPurchase(
 			data.id,
 			data.orderItems.map((item: any) => ({
@@ -109,6 +152,7 @@ export const ThankyouPage = () => {
 				quantity: item.quantity,
 				isExtra: item.isExtra === true,
 			})),
+			customer: { email: data.customer.email, phone: data.customer.phone },
 		});
 	}, [data, ptp?.result]);
 
@@ -198,7 +242,8 @@ export const ThankyouPage = () => {
 					</p>
 				</div>
 
-				{isPtp && <PlacetopayResult status={ptp} orderId={Number(id)} />}
+				{isPtp && !isPtpHybrid && <PlacetopayResult status={ptp} orderId={Number(id)} />}
+				{isPtpHybrid && <PlacetopayHybridResult status={ptp} orderId={Number(id)} />}
 
 				{/* Pago combinado: lo primero que tiene que entender el cliente es que
 				    su pedido no se procesa hasta que estén las DOS partes. */}
@@ -208,7 +253,9 @@ export const ThankyouPage = () => {
 							Tu pedido es con pago combinado
 						</h3>
 						<div className='flex justify-between text-sm text-blue-900'>
-							<span>Con MercadoPago</span>
+							<span>
+								{data.paymentSplit.card === 'placetopay' ? 'Con tarjeta' : 'Con MercadoPago'}
+							</span>
 							<span className='font-semibold tabular-nums'>
 								USD {(Number(data.paymentSplit.mercadopago) || 0).toFixed(2)}
 							</span>
@@ -641,6 +688,69 @@ const PlacetopayResult = ({ status, orderId }: { status: PlacetopayStatus | null
 			>
 				Volver a intentar
 			</Link>
+			<PtpReceipt status={status} orderId={orderId} />
+		</div>
+	);
+};
+
+/* Pago combinado con Getnet: resultado de la parte con tarjeta. El pedido sigue
+   vivo pase lo que pase (la transferencia es aparte), así que si la tarjeta no
+   pasó se ofrece reintentarla sobre el MISMO pedido. */
+const PlacetopayHybridResult = ({ status, orderId }: { status: PlacetopayStatus | null; orderId: number }) => {
+	const [retrying, setRetrying] = useState(false);
+	const retry = async () => {
+		setRetrying(true);
+		try {
+			const ses = await createPlacetopaySession(orderId);
+			window.location.href = ses.process_url;
+		} catch (e) {
+			toast.error((e as Error).message || 'No pudimos abrir el pago con tarjeta. Escribinos y te ayudamos.');
+			setRetrying(false);
+		}
+	};
+	if (status?.result === 'paid') {
+		return (
+			<div className='w-full space-y-1 rounded-md border-2 border-emerald-200 bg-emerald-50/70 p-5 md:w-[600px]'>
+				<h3 className='font-bold text-emerald-900'>¡Pago con tarjeta aprobado!</h3>
+				<p className='text-sm text-emerald-800'>
+					{status.card ? `Pagaste con ${status.card}. ` : ''}Recibimos la parte con tarjeta. Falta
+					la transferencia: con las dos partes acreditadas procesamos tu pedido.
+				</p>
+				<PtpReceipt status={status} orderId={orderId} />
+			</div>
+		);
+	}
+	if (status?.result === 'rejected') {
+		return (
+			<div className='w-full space-y-3 rounded-md border-2 border-red-200 bg-red-50/70 p-5 md:w-[600px]'>
+				<h3 className='font-bold text-red-900'>El pago con tarjeta no se completó</h3>
+				<p className='text-sm text-red-800'>
+					{status.message ? `${status.message}. ` : ''}No se te cobró nada por la tarjeta. Tu
+					pedido sigue reservado: podés volver a intentar el pago con tarjeta.
+				</p>
+				<button
+					type='button'
+					onClick={retry}
+					disabled={retrying}
+					className='inline-block rounded-md bg-black px-5 py-3 text-sm font-semibold text-white disabled:opacity-60'
+				>
+					{retrying ? 'Abriendo…' : 'Reintentar pago con tarjeta'}
+				</button>
+				<PtpReceipt status={status} orderId={orderId} />
+			</div>
+		);
+	}
+	return (
+		<div className='w-full space-y-2 rounded-md border-2 border-amber-200 bg-amber-50/70 p-5 md:w-[600px]'>
+			<h3 className='font-bold text-amber-900'>Estamos confirmando el pago con tarjeta…</h3>
+			<p className='text-sm text-amber-800'>
+				Esto suele tardar unos segundos. No hace falta que pagues de nuevo.
+			</p>
+			{status?.process_url && (
+				<a href={status.process_url} className='inline-block text-sm font-semibold text-amber-900 underline'>
+					¿No terminaste de pagar? Volver a la página de pago
+				</a>
+			)}
 			<PtpReceipt status={status} orderId={orderId} />
 		</div>
 	);

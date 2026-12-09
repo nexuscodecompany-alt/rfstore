@@ -82,9 +82,11 @@ export const getOrderById = async (orderId: number) => {
 		throw new Error('Usuario no autenticado');
 	}
 
-	const { data: customer, error: customerError } = await supabase
+	// Mail y teléfono del CLIENTE (no de la sesión): quien compra como invitado
+	// tiene una sesión anónima sin mail.
+	const { data: customer, error: customerError } = await (supabase as any)
 		.from('customers')
-		.select('id')
+		.select('id, full_name, email, phone')
 		.eq('user_id', data.user.id)
 		.single();
 
@@ -138,8 +140,8 @@ export const getOrderById = async (orderId: number) => {
 		paymentStatus: order.payment_status as string,
 		// Pago combinado: cuánto va por cada medio y cuánto se acreditó ya.
 		paymentSplit:
-			((order as { payment_split?: { mercadopago?: number; transfer?: number } | null })
-				.payment_split as { mercadopago?: number; transfer?: number } | null) ?? null,
+			((order as { payment_split?: { mercadopago?: number; transfer?: number; card?: string } | null })
+				.payment_split as { mercadopago?: number; transfer?: number; card?: string } | null) ?? null,
 		paidMpUsd: Number((order as { paid_mp_usd?: number }).paid_mp_usd ?? 0) || 0,
 		paidTransferUsd:
 			Number((order as { paid_transfer_usd?: number }).paid_transfer_usd ?? 0) || 0,
@@ -167,8 +169,9 @@ export const getOrderById = async (orderId: number) => {
 			country: order.addresses?.country ?? '',
 		},
 		customer: {
-			full_name: data.user.user_metadata.full_name,
-			email: data.user.email || '',
+			full_name: data.user.user_metadata.full_name || customer.full_name || '',
+			email: (customer.email as string | null) || data.user.email || '',
+			phone: (customer.phone as string | null) || '',
 		},
 	};
 };
@@ -295,7 +298,7 @@ export const getOrderByIdAdmin = async (id: number) => {
 		paidAt: (order.paid_at as string | null) ?? null,
 		// Pago combinado: lo comprometido por cada medio y lo que ya entró.
 		paymentSplit:
-			(order.payment_split as { mercadopago?: number; transfer?: number } | null) ?? null,
+			(order.payment_split as { mercadopago?: number; transfer?: number; card?: string } | null) ?? null,
 		paidMpUsd: Number(order.paid_mp_usd ?? 0) || 0,
 		paidTransferUsd: Number(order.paid_transfer_usd ?? 0) || 0,
 		// Datos fiscales, si pidió factura con RUT.

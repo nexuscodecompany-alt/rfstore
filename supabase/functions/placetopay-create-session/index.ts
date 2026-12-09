@@ -1,4 +1,9 @@
 // deno-lint-ignore-file no-explicit-any
+// placetopay-create-session v4 (2026-12-09): PAGO COMBINADO con Getnet. Si la
+// orden es 'hybrid' con payment_split.card = 'placetopay', se cobra SÓLO la parte
+// con tarjeta (payment_split.mercadopago, el campo de siempre de esa parte). En
+// el combinado la orden NUNCA se cancela desde acá: ya tiene la transferencia en
+// curso y el stock reservado; si falla, el cliente reintenta o vence sola.
 // placetopay-create-session v3 (2026-12-07): se cobra en DÓLARES. Getnet avisó
 // que el sitio está configurado en USD y le llegaba el importe en pesos. Ahora
 // va el total de la orden en USD (total_amount, el mismo que ve el cliente).
@@ -68,6 +73,7 @@ Deno.serve(async req => {
 
 	let orderId = 0;
 	let sessionCreated = false;
+	let isHybrid = false;
 	try {
 		const body = await req.json().catch(() => ({}));
 		orderId = Number(body?.order_id) || 0;
@@ -88,19 +94,27 @@ Deno.serve(async req => {
 		// --- La orden: tiene que ser de este cliente, de Placetopay y estar sin pagar ---
 		const { data: order } = await admin
 			.from('orders')
-			.select('id, status, payment_method, payment_status, total_amount, total_original, fx_rate, shipping_cost_usd, discount_usd, customer_id, customers(user_id, full_name, email, phone)')
+			.select('id, status, payment_method, payment_status, total_amount, total_original, fx_rate, shipping_cost_usd, discount_usd, payment_split, paid_mp_usd, customer_id, customers(user_id, full_name, email, phone)')
 			.eq('id', orderId)
 			.maybeSingle();
 		const cust: any = Array.isArray(order?.customers) ? order?.customers[0] : order?.customers;
 		if (!order || cust?.user_id !== u.user.id) return json({ error: 'Pedido no encontrado' }, 404);
-		if (order.payment_method !== 'placetopay') return json({ error: 'El pedido no es de pago con tarjeta' }, 400);
+		const split: any = order.payment_split ?? null;
+		isHybrid = order.payment_method === 'hybrid' && split?.card === 'placetopay';
+		if (order.payment_method !== 'placetopay' && !isHybrid) return json({ error: 'El pedido no es de pago con tarjeta' }, 400);
 		if (order.payment_status === 'paid') return json({ error: 'El pedido ya está pago' }, 409);
-		if (order.status !== 'pago_pendiente') return json({ error: 'El pedido ya no está pendiente de pago' }, 409);
+		if (isHybrid) {
+			if (order.status !== 'Pendiente') return json({ error: 'El pedido ya no está pendiente de pago' }, 409);
+			if (Number(order.paid_mp_usd) > 0) return json({ error: 'La parte con tarjeta de este pedido ya está paga' }, 409);
+		} else if (order.status !== 'pago_pendiente') {
+			return json({ error: 'El pedido ya no está pendiente de pago' }, 409);
+		}
 
 		// Medio apagado o sin credenciales: la orden que se acaba de crear no se
 		// puede cobrar; se cancela para no dejar un cupón trabado.
 		if (!available) {
 			if (!ptpConfigured()) console.error('[placetopay-create-session] faltan los secrets PTP_*');
+			if (isHybrid) return json({ error: 'El pago con tarjeta no está disponible por el momento. Escribinos y te ayudamos a completar el pedido.' }, 503);
 			try { await admin.rpc('release_order_stock', { p_order_id: orderId, p_new_status: 'cancelado' }); } catch (_) { /* ya estaba cerrada */ }
 			return json({ error: 'El pago con tarjeta no está disponible por el momento. Elegí otro medio de pago.' }, 503);
 		}
@@ -121,7 +135,8 @@ Deno.serve(async req => {
 
 		// --- Monto: el total de la orden en DÓLARES (Getnet está configurado en USD) ---
 		const r2 = (n: number) => Math.round(n * 100) / 100;
-		const totalUsd = r2(Number(order.total_amount));
+		// Combinado: sólo la parte con tarjeta.
+		const totalUsd = r2(Number(isHybrid ? split?.mercadopago : order.total_amount));
 		if (!Number.isFinite(totalUsd) || totalUsd <= 0) {
 			throw new Error('El pedido no tiene total');
 		}
@@ -162,7 +177,9 @@ Deno.serve(async req => {
 				sku: String(l.variant_id ?? '').slice(0, 30),
 			};
 		});
-		const description = buildDescription(prods.map(p => (p.qty > 1 ? `${p.name} (x${p.qty})` : p.name)), orderId);
+		const description = isHybrid
+			? ptpText(`Pago combinado pedido ${orderId} - parte con tarjeta - ${buildDescription(prods.map(p => p.name), orderId)}`, 250)
+			: buildDescription(prods.map(p => (p.qty > 1 ? `${p.name} (x${p.qty})` : p.name)), orderId);
 		const prodItems = prods.map(p => ({
 			sku: p.sku || 'item',
 			name: cleanName(p.name).slice(0, 120),
@@ -176,7 +193,11 @@ Deno.serve(async req => {
 		const shippingUsd = Number(order.shipping_cost_usd) || 0;
 		const discountUsd = Number(order.discount_usd) || 0;
 		let items = prodItems;
-		if (prodItems.length > 0 && shippingUsd > 0) {
+		if (isHybrid) {
+			// Los renglones tienen que sumar lo que se cobra: en el combinado va un
+			// solo renglón por la parte con tarjeta.
+			items = [{ sku: `pedido-${orderId}`, name: `Parte con tarjeta del pedido ${orderId}`, category: 'physical' as const, qty: 1, price: totalUsd }];
+		} else if (prodItems.length > 0 && shippingUsd > 0) {
 			const prodSum = prodItems.reduce((s, i) => s + i.price, 0);
 			const shippingLine = discountUsd > 0 ? r2(shippingUsd) : r2(totalUsd - prodSum);
 			if (shippingLine > 0) {
@@ -240,7 +261,7 @@ Deno.serve(async req => {
 		// Sin sesión no hay cobro posible: se cae la orden (y devuelve el cupón).
 		// Si la sesión SÍ se creó (falló sólo el registro), la orden queda viva para
 		// no perder un pago: la revisión de pendientes no la ve, así que se avisa.
-		if (orderId && !sessionCreated) {
+		if (orderId && !sessionCreated && !isHybrid) {
 			try { await admin.rpc('release_order_stock', { p_order_id: orderId, p_new_status: 'cancelado' }); } catch (_) { /* ya estaba cerrada */ }
 		}
 		return json({ error: 'No pudimos iniciar el pago con tarjeta. Probá de nuevo o elegí otro medio de pago.', detail: msg }, 502);

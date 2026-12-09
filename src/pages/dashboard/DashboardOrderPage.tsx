@@ -47,7 +47,7 @@ const PAYMENT_METHOD_LABEL: Record<string, string> = {
 	mercadopago: 'Mercado Pago',
 	transfer: 'Transferencia bancaria',
 	deposit: 'Depósito en redes (Abitab / Redpagos)',
-	hybrid: 'Pago combinado (MercadoPago + transferencia)',
+	hybrid: 'Pago combinado (tarjeta + transferencia)',
 	placetopay: 'Tarjeta (Getnet / Placetopay)',
 };
 const PAYMENT_STATUS_LABEL: Record<string, string> = {
@@ -560,7 +560,11 @@ export const DashboardOrderPage = () => {
 										</p>
 										{(
 											[
-												['MercadoPago', Number(order.paymentSplit.mercadopago) || 0, order.paidMpUsd > 0],
+												[
+													order.paymentSplit.card === 'placetopay' ? 'Tarjeta (Getnet)' : 'MercadoPago',
+													Number(order.paymentSplit.mercadopago) || 0,
+													order.paidMpUsd > 0,
+												],
 												['Transferencia', Number(order.paymentSplit.transfer) || 0, order.paidTransferUsd > 0],
 											] as [string, number, boolean][]
 										).map(([label, monto, cobrado]) => (

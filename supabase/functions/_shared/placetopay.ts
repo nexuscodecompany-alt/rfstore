@@ -278,6 +278,41 @@ export async function syncSession(supabase: any, requestId: number): Promise<Syn
 
 	const orderId = Number(row.order_id);
 
+	// Pago combinado (09/12/2026): esta sesión cobra SÓLO la parte con tarjeta.
+	// Se registra con register_hybrid_payment (como la parte de MercadoPago) y
+	// la orden recién se concreta cuando entra también la transferencia.
+	const { data: ord } = await supabase.from('orders').select('payment_method, status').eq('id', orderId).maybeSingle();
+	if (ord?.payment_method === 'hybrid') {
+		if (st === 'APPROVED' && approved && !mismatch) {
+			const { data: complete, error } = await supabase.rpc('register_hybrid_payment', {
+				p_order_id: orderId,
+				p_method: 'placetopay',
+				// Lo pedido (con la Ley 19.210 Getnet puede cobrar menos: el descuento
+				// de IVA no lo paga el cliente, pero la parte queda cubierta).
+				p_amount: requested,
+			});
+			if (error) throw new Error(`register_hybrid_payment: ${error.message}`);
+			if (ord.status !== 'Pendiente' && ord.status !== 'Concretado') {
+				await alertAdmin(
+					`Pedido #${orderId}: entró la parte con tarjeta de un pedido "${ord.status}"`,
+					`Getnet aprobó USD ${requested} (sesión ${requestId}) de un pago combinado que ya estaba "${ord.status}". Se registró el pago; revisá el pedido.`,
+				);
+			}
+			if (complete === true) await sendConfirmationMail(orderId);
+			return { order_id: orderId, session_status: st, order_changed: true, note: complete ? 'hybrid_complete' : 'hybrid_card_part' };
+		}
+		if (st === 'APPROVED' && mismatch && !row.amount_mismatch) {
+			await alertAdmin(
+				`Pedido #${orderId}: Placetopay cobró un monto distinto (pago combinado)`,
+				`Se pidió ${row.currency} ${row.amount} y la transacción aprobada es de ${paidCurrency} ${paidAmount} (sesión ${requestId}). La parte con tarjeta NO se registró: revisala en el panel de Getnet.`,
+			);
+		}
+		// Rechazada / vencida: el pedido NO se cae (tiene la transferencia en
+		// curso y el stock reservado); el cliente puede reintentar la tarjeta o
+		// vence solo como cualquier combinado.
+		return { order_id: orderId, session_status: st, order_changed: false, note: 'hybrid' };
+	}
+
 	if (st === 'APPROVED' && approved) {
 		if (mismatch) {
 			// No se da por paga una orden con un cobro distinto: lo mira una persona.
