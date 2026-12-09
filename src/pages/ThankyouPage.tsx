@@ -18,7 +18,7 @@ import toast from 'react-hot-toast';
 import { HiOutlineCloudUpload, HiOutlineMail } from 'react-icons/hi';
 import { FaWhatsapp } from 'react-icons/fa';
 import { trackPurchase } from '../lib/pixel';
-import { dlPurchase, dlPendingPaymentOrder } from '../lib/analytics';
+import { dlPurchase, dlPendingPaymentOrder, dlPaymentRejected } from '../lib/analytics';
 
 interface TransferInfo {
 	banco?: string;
@@ -100,6 +100,25 @@ export const ThankyouPage = () => {
 		if (isPtp && !isPtpHybrid && ptp?.result !== 'paid') return;
 		cleanCart();
 	}, [cleanCart, data, isPtp, isPtpHybrid, ptp]);
+
+	// GTM `pago_rechazado`: MercadoPago volvió con status=failure, o Getnet
+	// informó la sesión rechazada/cancelada (también la parte con tarjeta del combinado).
+	useEffect(() => {
+		if (!data) return;
+		const mpFallo =
+			data.paymentMethod === 'mercadopago' &&
+			data.paymentStatus !== 'paid' &&
+			searchParams.get('status') === 'failure';
+		const ptpFallo = isPtp && ptp?.result === 'rejected';
+		if (!mpFallo && !ptpFallo) return;
+		dlPaymentRejected({
+			orderId: data.id,
+			valueUsd: data.totalAmount,
+			paymentMethod: data.paymentMethod,
+			gateway: mpFallo ? 'mercadopago' : 'getnet',
+			reason: ptpFallo ? ptp?.message : null,
+		});
+	}, [data, searchParams, isPtp, ptp?.result, ptp?.message]);
 
 	// Compra (Meta Pixel `Purchase` + GTM `purchase`): SÓLO con el pago aprobado
 	// (09/12/2026). Antes salía apenas cargaba la página, y MercadoPago trae acá

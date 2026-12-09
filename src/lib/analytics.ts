@@ -212,5 +212,30 @@ export const dlPendingPaymentOrder = (p: {
 	});
 };
 
+/**
+ * 3c) Pago rechazado / cancelado en la pasarela (MercadoPago vuelve con
+ * status=failure; Getnet informa rechazada o cancelada). Una vez por orden.
+ * Pedido de la agencia (09/12/2026) para medir rechazos sin tocar `purchase`.
+ */
+export const dlPaymentRejected = (p: {
+	orderId: string | number;
+	valueUsd: number;
+	paymentMethod?: string | null;
+	/** 'mercadopago' | 'getnet' */
+	gateway: string;
+	reason?: string | null;
+}): void => {
+	if (!once(`dl_rejected_${p.orderId}_${p.gateway}`)) return;
+	push({
+		event: 'pago_rechazado',
+		transaction_id: String(p.orderId),
+		value: round2(p.valueUsd),
+		currency: 'USD',
+		payment_type: p.paymentMethod ?? undefined,
+		gateway: p.gateway,
+		reason: p.reason ? String(p.reason).slice(0, 100) : undefined,
+	});
+};
+
 /** 4) Alta de cuenta (estándar GA4). */
 export const dlSignUp = (method = 'registro_web'): void => push({ event: 'sign_up', method });
