@@ -606,6 +606,10 @@ export const DashboardOrderPage = () => {
 								{order.paymentMethod === 'placetopay' && (
 									<PlacetopayPaymentInfo orderId={order.id} paymentStatus={order.paymentStatus} />
 								)}
+								{/* Combinado con la parte de tarjeta por Getnet: el comprobante de esa parte. */}
+								{order.paymentMethod === 'hybrid' && order.paymentSplit?.card === 'placetopay' && (
+									<PlacetopayPaymentInfo orderId={order.id} paymentStatus={order.paymentStatus} hybrid />
+								)}
 								<div className='flex items-center justify-between gap-3'>
 									<span className='text-ink-500'>Comprobante</span>
 									{order.paymentProofUrl ? (
@@ -928,9 +932,12 @@ interface PtpSessionRow {
 const PlacetopayPaymentInfo = ({
 	orderId,
 	paymentStatus,
+	hybrid = false,
 }: {
 	orderId: number;
 	paymentStatus: string | null;
+	/** Pago combinado: Getnet cobró sólo la parte con tarjeta. */
+	hybrid?: boolean;
 }) => {
 	const queryClient = useQueryClient();
 	const { data: rows = [] } = useQuery({
@@ -985,7 +992,7 @@ const PlacetopayPaymentInfo = ({
 	return (
 		<div className='mt-2 space-y-1 rounded-lg border border-ink-200 bg-ink-50/70 p-3 text-sm'>
 			<p className='mb-1 text-xs font-bold uppercase tracking-wide text-ink-600'>
-				Pago con tarjeta (Getnet)
+				{hybrid ? 'Parte con tarjeta (Getnet)' : 'Pago con tarjeta (Getnet)'}
 			</p>
 			<Row label='Sesión' value={`#${s.request_id} · ${s.status}`} />
 			<Row label='Tarjeta' value={s.payment_method_name ? `${s.payment_method_name}${s.last_digits ? ` ···${s.last_digits}` : ''}` : null} />
@@ -1019,7 +1026,13 @@ const PlacetopayPaymentInfo = ({
 					<p className='text-[12px] text-red-700'>Último intento de reembolso: {s.refund_status} {s.refund_message ?? ''}</p>
 				)
 			)}
-			{paymentStatus === 'paid' && s.status === 'APPROVED' && !s.refunded && (
+			{hybrid && s.status === 'APPROVED' && !s.refunded && (
+				<p className='mt-1 text-[12px] text-ink-500'>
+					Pago combinado: si hay que devolver la parte con tarjeta, hacelo desde el panel de Getnet
+					(la transferencia se devuelve aparte).
+				</p>
+			)}
+			{!hybrid && paymentStatus === 'paid' && s.status === 'APPROVED' && !s.refunded && (
 				<button
 					type='button'
 					disabled={refund.isPending}
