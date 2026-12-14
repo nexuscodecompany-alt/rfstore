@@ -307,6 +307,93 @@ export const repriceActiveMl = (dry_run = false) =>
 export const repriceProductsMl = (product_ids: string[]) =>
 	invokeMlFn<RepriceResult>('ml-reprice-active', { product_ids });
 
+// --------- Costos reales de ML (precio por ganancia neta) ---------
+// ml-fees-refresh trae de la API la comisión (por categoría) y el envío (por publicación)
+// y los guarda en ml_item_mapping.fee_*. probe_schedule vuelve a medir los escalones de
+// cargo fijo y desde qué precio el envío lo paga el vendedor.
+export interface MlFeesRefreshResult {
+	ok: boolean;
+	checked?: number;
+	updated?: number;
+	errors?: number;
+	never_checked_left?: number | null;
+	schedule?: { ok: boolean; bands?: { below_uyu: number | null; fee_uyu: number }[]; freeFrom?: number | null; error?: string } | null;
+	error?: string;
+}
+export const refreshMlFees = (opts: { limit?: number; product_ids?: string[]; probe_schedule?: boolean } = {}) =>
+	invokeMlFn<MlFeesRefreshResult>('ml-fees-refresh', opts);
+
+export interface MlFeesStatus {
+	live: number; // publicaciones activas + pausadas
+	withCommission: number;
+	withShipping: number;
+	neverChecked: number;
+	minCommission: number | null;
+	maxCommission: number | null;
+	maxShipping: number | null;
+}
+export const getMlFeesStatus = async (): Promise<MlFeesStatus> => {
+	const base = () => supabase.from('ml_item_mapping').select('id', { count: 'exact', head: true }).in('status', ['active', 'paused']);
+	const [live, withC, withS, never] = await Promise.all([
+		base(),
+		base().not('fee_commission_pct', 'is', null),
+		base().not('fee_shipping_uyu', 'is', null),
+		base().is('fees_checked_at', null),
+	]);
+	const pick = async (col: 'fee_commission_pct' | 'fee_shipping_uyu', asc: boolean) => {
+		const { data } = await supabase.from('ml_item_mapping').select(col).in('status', ['active', 'paused']).not(col, 'is', null).order(col, { ascending: asc }).limit(1).maybeSingle();
+		const v = (data as Record<string, unknown> | null)?.[col];
+		return v === null || v === undefined ? null : Number(v);
+	};
+	const [minC, maxC, maxS] = await Promise.all([pick('fee_commission_pct', true), pick('fee_commission_pct', false), pick('fee_shipping_uyu', false)]);
+	return {
+		live: live.count ?? 0,
+		withCommission: withC.count ?? 0,
+		withShipping: withS.count ?? 0,
+		neverChecked: never.count ?? 0,
+		minCommission: minC,
+		maxCommission: maxC,
+		maxShipping: maxS,
+	};
+};
+
+// Costos reales de ML de un producto publicado (para mostrar la ganancia en su ficha).
+export const getMlFeesForProduct = async (productId: string): Promise<{ commissionPct: number | null; shippingUyu: number | null; checkedAt: string | null; currency: 'USD' | 'UYU' | null } | null> => {
+	const { data } = await supabase
+		.from('ml_item_mapping')
+		.select('fee_commission_pct, fee_shipping_uyu, fees_checked_at')
+		.eq('product_id', productId)
+		.in('status', ['active', 'paused'])
+		.order('id', { ascending: false })
+		.limit(1)
+		.maybeSingle();
+	if (!data) return null;
+	const d = data as unknown as { fee_commission_pct: number | null; fee_shipping_uyu: number | null; fees_checked_at: string | null };
+	return {
+		commissionPct: d.fee_commission_pct === null ? null : Number(d.fee_commission_pct),
+		shippingUyu: d.fee_shipping_uyu === null ? null : Number(d.fee_shipping_uyu),
+		checkedAt: d.fees_checked_at,
+		currency: null,
+	};
+};
+
+// Simulación: cuánto cambiarían los precios de ML con una config SIN GUARDAR (no encola nada).
+export interface MlPricingSimulation {
+	compared: number;
+	up: number;
+	down: number;
+	same: number;
+	avg_change_pct: number;
+	avg_profit_pct_now: number;
+	avg_profit_pct_sim: number;
+	loss_now: number;
+	loss_sim: number;
+	with_real_fees: number;
+	biggest: { product_id: string; name: string | null; cost: number; now: string; sim: string; change_pct: number; profit_now_pct: number; profit_sim_pct: number; profit_sim_usd: number }[];
+}
+export const simulateMlPricing = (simulate_config: unknown) =>
+	invokeMlFn<{ ok: boolean; simulation?: MlPricingSimulation; error?: string }>('ml-reprice-active', { dry_run: true, simulate_config });
+
 // --------- Publicaciones de catálogo ---------
 // ML genera publicaciones de catálogo colgadas de una publicación nuestra y les espeja
 // precio y stock solo. No están en ml_item_mapping, así que el repreciado normal no las

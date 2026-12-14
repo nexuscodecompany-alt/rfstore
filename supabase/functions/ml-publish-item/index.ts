@@ -1,6 +1,7 @@
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { getValidAccessToken, mlFetch, getFxRate, descriptionToText, parseWarranty, parseCdrWarranty, warrantyTimeLabel, extractFromFeatures, buildTitle, extractAttributesFromText, sanitizeDescription, buildMlDescription } from './ml-helpers.ts';
+import { computeMlPrice } from '../_shared/ml-pricing.ts';
 
 const corsHeaders = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -54,32 +55,9 @@ function toPureplainText(s: string): string {
   return s.replace(/<[^>]*>/g, '').replace(/&[a-zA-Z]+;/g, ' ').replace(/&#\d+;/g, ' ').replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(/[ ]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n');
 }
 
-// Decide currency y calcula price segun threshold del cliente
-// floor_usd: piso PVP de la marca para ML (products.ml_price_floor_usd, USD con IVA).
-// Se aplica sobre el monto en USD con IVA ANTES de decidir la moneda.
-function computePriceAndCurrency(input: { cost_usd: number; markup_percent: number; iva_percent: number; fx_rate: number; usd_threshold: number; floor_usd?: number | null; }): { price: number; currency_id: 'USD' | 'UYU'; basis_usd: number } {
-  const { cost_usd, markup_percent, iva_percent, fx_rate, usd_threshold, floor_usd } = input;
-  const withMarkup = cost_usd * (1 + markup_percent / 100);
-  let withIva = withMarkup * (1 + iva_percent / 100);
-  const floor = Number(floor_usd);
-  if (floor > 0) withIva = Math.max(withIva, floor);
-  if (cost_usd > usd_threshold) {
-    // Precio redondo: siempre entero hacia arriba, sin decimales/milesimas
-    return { price: Math.ceil(withIva), currency_id: 'USD', basis_usd: withIva };
-  }
-  return { price: Math.ceil(withIva * fx_rate), currency_id: 'UYU', basis_usd: withIva };
-}
-
-function resolveMlMargin(cfg: any, cost: number, categoryId: string | null, subcategoryId: string | null, fallbackMarkup: number): number {
-  if (!cfg || typeof cfg !== 'object') return fallbackMarkup;
-  const subOv = cfg.subcategory_overrides || {};
-  const catOv = cfg.category_overrides || {};
-  if (subcategoryId && subOv[subcategoryId] != null) return Number(subOv[subcategoryId]);
-  if (categoryId && catOv[categoryId] != null) return Number(catOv[categoryId]);
-  const tiers = Array.isArray(cfg.tiers) ? cfg.tiers : [];
-  for (const t of tiers) { if (t.max == null) return Number(t.pct); if (cost <= Number(t.max)) return Number(t.pct); }
-  return fallbackMarkup;
-}
+// Precio: _shared/ml-pricing.ts (formula unica, 2026-12-14). En modo 'profit' una publicacion
+// NUEVA todavia no tiene costos reales de ML (comision/envio): se usan los maximos de respaldo
+// (precio un poco mas alto, nunca a perdida) y ml-fees-refresh la ajusta en la proxima pasada.
 
 function escapeRegExp(s: string): string { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
@@ -295,7 +273,7 @@ Deno.serve(async (req: Request) => {
   if (!product_id || !variant_id) return json({ ok: false, error: 'missing_product_or_variant_id' }, 400);
 
   try {
-    const { data: product, error: pErr } = await supabase.from('products').select('id, name, slug, external_code, price_usd, images, features, description, brand_id, category_id, subcategory_id, source, active, ml_margin_override_percent, ml_price_floor_usd, cdr_garantia, cdr_modelo, cdr_gtin, cdr_nro_parte, cdr_peso_gramos, cdr_ancho_cm, cdr_alto_cm, cdr_profundidad_cm, stock_locked').eq('id', product_id).single();
+    const { data: product, error: pErr } = await supabase.from('products').select('id, name, slug, external_code, price_usd, images, features, description, brand_id, category_id, subcategory_id, source, active, ml_margin_override_percent, ml_profit_override_percent, ml_price_floor_usd, cdr_garantia, cdr_modelo, cdr_gtin, cdr_nro_parte, cdr_peso_gramos, cdr_ancho_cm, cdr_alto_cm, cdr_profundidad_cm, stock_locked').eq('id', product_id).single();
     if (pErr || !product) throw new Error(`product_not_found: ${pErr?.message ?? 'null'}`);
     // Sin filtros propios (decision del admin): publicamos aunque este inactivo; ML decide.
     if (!product.active) await logEvent('ml_publish_forced_inactive', { product_id, variant_id });
@@ -336,22 +314,18 @@ Deno.serve(async (req: Request) => {
     // Sin filtro de precio: si no hay costo valido, igual seguimos; ML rechaza si el precio no sirve.
     if (!costUsd || costUsd <= 0) await logEvent('ml_publish_forced_no_price', { product_id, variant_id, price_usd: product.price_usd });
 
-    // El tramo del margen se decide por el costo CON IVA (no el base): los tramos se
-    // definen pensando en el precio con IVA. Solo afecta la eleccion del tramo; el precio
-    // final se sigue calculando con el costo real (costUsd) en computePriceAndCurrency.
-    const ivaCostUsd = costUsd * (1 + effIva / 100);
-    // Margen MANUAL de ML (products.ml_margin_override_percent): si el admin le puso
-    // precio a mano a la publicacion, ese margen manda y se saltea tramos y overrides
-    // por categoria. Es un campo APARTE del margen manual de la web: en ML se vende mas
-    // caro para cubrir la comision, asi que cada canal se ajusta por su lado.
-    const rawOverride = (product as any).ml_margin_override_percent;
-    const manualMargin = rawOverride === null || rawOverride === undefined || isNaN(Number(rawOverride))
-      ? null
-      : Number(rawOverride);
-    const effMargin = manualMargin !== null
-      ? manualMargin
-      : resolveMlMargin(mlPricingCfg, ivaCostUsd, product.category_id ?? null, product.subcategory_id ?? null, markup);
-    const priceCalc = computePriceAndCurrency({ cost_usd: costUsd, markup_percent: effMargin, iva_percent: effIva, fx_rate: fxRate, usd_threshold: effThreshold, floor_usd: (product as any).ml_price_floor_usd });
+    const ovr = (raw: any) => (raw === null || raw === undefined || raw === '' || isNaN(Number(raw)) ? null : Number(raw));
+    const priceOut = computeMlPrice({ ...(hasCfg ? mlPricingCfg : {}), iva_percent: effIva, usd_threshold: effThreshold }, {
+      costUsd, fx: fxRate,
+      categoryId: product.category_id ?? null, subcategoryId: product.subcategory_id ?? null,
+      markupOverride: ovr((product as any).ml_margin_override_percent),
+      profitOverride: ovr((product as any).ml_profit_override_percent),
+      floorUsd: (product as any).ml_price_floor_usd,
+      fees: {},
+      fallbackMarkup: markup,
+    });
+    const effMargin = priceOut.pct;
+    const priceCalc = { price: priceOut.price, currency_id: priceOut.currency, basis_usd: priceOut.currency === 'USD' ? priceOut.price : priceOut.price / fxRate };
 
     const title = buildTitle(product.name, brandName, 60);
     const rawDescText = descriptionToText(product.description);

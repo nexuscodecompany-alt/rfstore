@@ -62,6 +62,7 @@ export interface Product {
 	 * vende más caro para cubrir la comisión. Null/undefined = regla ML automática.
 	 */
 	ml_margin_override_percent?: number | null;
+	ml_profit_override_percent?: number | null;
 	/** Respetar el PVP mínimo de la marca (checkbox). Auto para impresoras/AMS Bambu Lab. */
 	pvp_floor?: boolean;
 	/** Piso de precio web vigente (USD con IVA, generado: pvp_floor ? cdr_pvp_usd). Null = sin piso. */
@@ -151,6 +152,8 @@ export interface ProductInput {
 	marginOverride?: number | null;
 	/** Ídem para Mercado Libre (independiente del de la web). */
 	mlMarginOverride?: number | null;
+	// Ganancia neta % en ML (modo 'profit'); null = automática. undefined = no tocar.
+	mlProfitOverride?: number | null;
 	/** Respetar el PVP mínimo de la marca (products.pvp_floor). undefined = no tocar. */
 	pvpFloor?: boolean;
 }

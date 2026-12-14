@@ -4,6 +4,12 @@
 // por cada una en ml_sync_queue. El cron ml-process-sync-queue las empuja a ML (20/min).
 // Disparo manual desde el panel ('Repreciar publicaciones activas').
 //
+// v9 (2026-12-14): body.simulate_config (con dry_run) compara una config sin guardar contra la
+// vigente: suben/bajan, ganancia promedio antes/despues, publicaciones a perdida.
+// Formula unica en _shared/ml-pricing.ts (computeMlPrice). Soporta el modo
+// 'profit' (ganancia neta despues de comision + cargo fijo + envio reales de ML, guardados en
+// ml_item_mapping.fee_* por ml-fees-refresh). En modo 'markup' el precio es identico al de v8.
+//
 // v8 (2026-11-24): piso PVP de la marca (products.ml_price_floor_usd, USD con IVA): el
 // precio nunca queda por debajo. Se aplica antes de decidir USD/UYU.
 //
@@ -34,6 +40,7 @@
 // reactivacion empuja cantidad, nunca precio). ML deja editar el precio de un item
 // pausado, y el procesador de la cola ya acepta mappings 'paused'.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
+import { computeMlPrice } from '../_shared/ml-pricing.ts';
 
 const corsHeaders = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -42,36 +49,11 @@ const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
 const supabase = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false, autoRefreshToken: false } });
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 
-// Margen manual de ML (products.ml_margin_override_percent): gana sobre cualquier
-// tramo/override de categoria. Es INDEPENDIENTE del margen manual de la web
-// (margin_override_percent): en ML se vende mas caro para cubrir la comision.
-// Un 0 es valido (vender al costo + IVA), asi que solo null/undefined/NaN son "automatico".
-function marginOverrideOf(prod: any): number | null {
-  const raw = prod?.ml_margin_override_percent;
-  if (raw === null || raw === undefined) return null;
+// Override numerico de un producto: null/undefined/'' = automatico (un 0 es valido).
+function overrideOf(raw: any): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
   const n = Number(raw);
   return isNaN(n) ? null : n;
-}
-
-function resolveMlMargin(cfg: any, cost: number, categoryId: string | null, subcategoryId: string | null, fallback: number): number {
-  if (!cfg || typeof cfg !== 'object') return fallback;
-  const subOv = cfg.subcategory_overrides || {};
-  const catOv = cfg.category_overrides || {};
-  if (subcategoryId && subOv[subcategoryId] != null) return Number(subOv[subcategoryId]);
-  if (categoryId && catOv[categoryId] != null) return Number(catOv[categoryId]);
-  const tiers = Array.isArray(cfg.tiers) ? cfg.tiers : [];
-  for (const t of tiers) { if (t.max == null) return Number(t.pct); if (cost <= Number(t.max)) return Number(t.pct); }
-  return fallback;
-}
-
-// floor: piso PVP de la marca para ML (products.ml_price_floor_usd, USD con IVA). Se aplica
-// sobre el monto en USD con IVA ANTES de decidir la moneda; null/0 = sin piso.
-function computePriceAndCurrency(cost: number, markup: number, iva: number, fx: number, threshold: number, floor?: number | null): { price: number; currency_id: 'USD' | 'UYU' } {
-  let withIva = cost * (1 + markup / 100) * (1 + iva / 100);
-  if (Number(floor) > 0) withIva = Math.max(withIva, Number(floor));
-  // Precio redondo: siempre entero hacia arriba, sin decimales/milesimas
-  if (cost > threshold) return { price: Math.ceil(withIva), currency_id: 'USD' };
-  return { price: Math.ceil(withIva * fx), currency_id: 'UYU' };
 }
 
 // PostgREST corta toda consulta en max_rows (1000) SIN error: hay que paginar a mano.
@@ -129,6 +111,11 @@ Deno.serve(async (req: Request) => {
     const hasCfg = cfg && typeof cfg === 'object';
     const iva = hasCfg && cfg.iva_percent != null ? Number(cfg.iva_percent) : legacyIva;
     const threshold = hasCfg && cfg.usd_threshold != null ? Number(cfg.usd_threshold) : legacyThreshold;
+    const effCfg: any = { ...(hasCfg ? cfg : {}), iva_percent: iva, usd_threshold: threshold };
+    // body.simulate_config (solo con dry_run): calcula con una config SIN GUARDAR y la compara
+    // contra la vigente. El panel lo usa para mostrar cuanto sube/baja antes de activar.
+    const simCfg: any = dryRun && body?.simulate_config && typeof body.simulate_config === 'object' ? body.simulate_config : null;
+    const sim = { compared: 0, up: 0, down: 0, same: 0, sumChangePct: 0, sumProfitPctNow: 0, sumProfitPctSim: 0, lossNow: 0, lossSim: 0, feesReal: 0, examples: [] as any[] };
 
     const fx = await getFxRate();
 
@@ -141,7 +128,7 @@ Deno.serve(async (req: Request) => {
       maps = await fetchAllPages<any>((from, to) => {
         let q = supabase
           .from('ml_item_mapping')
-          .select('id, variant_id, product_id, status, last_known_price_uyu, products(price_usd, category_id, subcategory_id, ml_margin_override_percent, ml_price_floor_usd)')
+          .select('id, variant_id, product_id, status, last_known_price_uyu, fee_commission_pct, fee_shipping_uyu, products(price_usd, category_id, subcategory_id, ml_margin_override_percent, ml_profit_override_percent, ml_price_floor_usd)')
           .in('status', ['active', 'paused']);
         if (productIds.length > 0) q = q.in('product_id', productIds);
         return q.order('id', { ascending: true }).range(from, to);
@@ -172,15 +159,44 @@ Deno.serve(async (req: Request) => {
       if (!cost || cost <= 0) { skippedNoCost++; continue; }
       const pendingId = pendingById.get((m as any).variant_id);
       if (pendingId !== undefined && productIds.length === 0) { skippedPending++; continue; }
-      // El tramo del margen se decide por el costo CON IVA (no el costo base): los tramos
-      // se definen pensando en el precio con IVA. ivaCost solo elige el tramo; el precio
-      // final se sigue calculando con el costo real.
-      const ivaCost = cost * (1 + iva / 100);
-      const override = marginOverrideOf(prod);
-      const margin = override !== null
-        ? override
-        : resolveMlMargin(cfg, ivaCost, prod?.category_id ?? null, prod?.subcategory_id ?? null, fallbackMarkup);
-      const calc = computePriceAndCurrency(cost, margin, iva, fx, threshold, prod?.ml_price_floor_usd);
+      // Formula unica (_shared/ml-pricing.ts): tramo por costo CON IVA, override manual,
+      // piso PVP y, en modo 'profit', costos reales de ML de esta publicacion.
+      const out = computeMlPrice(effCfg, {
+        costUsd: cost, fx,
+        categoryId: prod?.category_id ?? null, subcategoryId: prod?.subcategory_id ?? null,
+        markupOverride: overrideOf(prod?.ml_margin_override_percent),
+        profitOverride: overrideOf(prod?.ml_profit_override_percent),
+        floorUsd: prod?.ml_price_floor_usd,
+        fees: { commissionPct: (m as any).fee_commission_pct, shippingUyu: (m as any).fee_shipping_uyu },
+        fallbackMarkup,
+      });
+      if (simCfg) {
+        const simOut = computeMlPrice(simCfg, {
+          costUsd: cost, fx,
+          categoryId: prod?.category_id ?? null, subcategoryId: prod?.subcategory_id ?? null,
+          markupOverride: overrideOf(prod?.ml_margin_override_percent),
+          profitOverride: overrideOf(prod?.ml_profit_override_percent),
+          floorUsd: prod?.ml_price_floor_usd,
+          fees: { commissionPct: (m as any).fee_commission_pct, shippingUyu: (m as any).fee_shipping_uyu },
+          fallbackMarkup,
+        });
+        // En USD para comparar (cambia la moneda entre configs solo si cambia el umbral).
+        const nowUsd = out.currency === 'USD' ? out.price : out.price / fx;
+        const simUsd = simOut.currency === 'USD' ? simOut.price : simOut.price / fx;
+        const chg = nowUsd > 0 ? (simUsd - nowUsd) / nowUsd * 100 : 0;
+        sim.compared++;
+        if (Math.abs(chg) < 0.5) sim.same++; else if (chg > 0) sim.up++; else sim.down++;
+        sim.sumChangePct += chg;
+        sim.sumProfitPctNow += out.breakdown.profitPct;
+        sim.sumProfitPctSim += simOut.breakdown.profitPct;
+        if (out.breakdown.profitUsd < 0) sim.lossNow++;
+        if (simOut.breakdown.profitUsd < 0) sim.lossSim++;
+        if ((m as any).fee_commission_pct != null && (m as any).fee_shipping_uyu != null) sim.feesReal++;
+        sim.examples.push({ product_id: (m as any).product_id, cost, now: `${out.price} ${out.currency}`, sim: `${simOut.price} ${simOut.currency}`, change_pct: Math.round(chg * 10) / 10, profit_now_pct: Math.round(out.breakdown.profitPct * 10) / 10, profit_sim_pct: Math.round(simOut.breakdown.profitPct * 10) / 10, profit_sim_usd: Math.round(simOut.breakdown.profitUsd * 100) / 100 });
+        continue;
+      }
+      const margin = out.pct;
+      const calc = { price: out.price, currency_id: out.currency };
       // Si queda igual al ultimo precio conocido (en UYU), no encolar.
       if (calc.currency_id === 'UYU' && Number((m as any).last_known_price_uyu) === calc.price) { skippedSamePrice++; continue; }
       if (onlyCurrency && calc.currency_id !== onlyCurrency) { skippedOtherCurrency++; continue; }
@@ -188,7 +204,7 @@ Deno.serve(async (req: Request) => {
         const last = Number((m as any).last_known_price_uyu);
         if (last > 0 && Math.abs(calc.price - last) / last * 100 < minChangePct) { skippedSamePrice++; continue; }
       }
-      if (sample.length < 10) sample.push({ variant_id: (m as any).variant_id, cost, margin, price: calc.price, currency: calc.currency_id });
+      if (sample.length < 10) sample.push({ variant_id: (m as any).variant_id, cost, mode: out.mode, pct: margin, price: calc.price, currency: calc.currency_id, profit_usd: Math.round(out.breakdown.profitUsd * 100) / 100, profit_pct: Math.round(out.breakdown.profitPct * 100) / 100 });
       if ((m as any).status === 'paused') enqueuedPaused++;
       const payload = { new_price: calc.price, currency_id: calc.currency_id, source: sourceTag };
       if (pendingId !== undefined) {
@@ -200,6 +216,25 @@ Deno.serve(async (req: Request) => {
 
     const activeCount = (maps ?? []).filter((m: any) => m.status === 'active').length;
     const pausedCount = (maps ?? []).length - activeCount;
+
+    if (simCfg) {
+      const n = sim.compared || 1;
+      const ex = sim.examples.sort((a, b) => Math.abs(b.change_pct) - Math.abs(a.change_pct));
+      const names = new Map<string, string>();
+      const ids = [...new Set(ex.slice(0, 12).map((e) => e.product_id))];
+      if (ids.length) {
+        const { data: ps } = await supabase.from('products').select('id, name').in('id', ids);
+        for (const p of ps ?? []) names.set((p as any).id, (p as any).name);
+      }
+      return json({ ok: true, dry_run: true, simulation: {
+        compared: sim.compared, up: sim.up, down: sim.down, same: sim.same,
+        avg_change_pct: Math.round(sim.sumChangePct / n * 10) / 10,
+        avg_profit_pct_now: Math.round(sim.sumProfitPctNow / n * 10) / 10,
+        avg_profit_pct_sim: Math.round(sim.sumProfitPctSim / n * 10) / 10,
+        loss_now: sim.lossNow, loss_sim: sim.lossSim, with_real_fees: sim.feesReal,
+        biggest: ex.slice(0, 12).map((e) => ({ ...e, name: names.get(e.product_id) ?? null })),
+      } });
+    }
 
     if (dryRun) {
       return json({ ok: true, dry_run: true, active: activeCount, paused: pausedCount, would_enqueue: toInsert.length + toRepoint.length, repointed: toRepoint.length, enqueuedPaused, skippedSamePrice, skippedPending, skippedNoCost, skippedOtherCurrency, sample });

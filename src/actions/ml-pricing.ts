@@ -1,5 +1,5 @@
 import { supabase } from '../supabase/client';
-import { DEFAULT_ML_PRICING, MlPricingConfig } from '../helpers';
+import { DEFAULT_ML_PRICING, MlPricingConfig, normalizeProfitSettings } from '../helpers';
 
 const ML_PRICING_KEY = 'ml_pricing_config';
 
@@ -27,6 +27,12 @@ const normalize = (raw: unknown): MlPricingConfig => {
 					Object.entries(obj.subcategory_overrides).map(([k, v]) => [k, Number(v)])
 			  )
 			: {}) as Record<string, number>,
+		mode: obj.mode === 'profit' ? 'profit' : 'markup',
+		// Siempre con valores (los defaults si nunca se configuro): la UI los muestra para editar.
+		profit: {
+			...normalizeProfitSettings(obj.profit),
+			...(obj.profit?.schedule_checked_at ? { schedule_checked_at: obj.profit.schedule_checked_at } : {}),
+		},
 	};
 };
 

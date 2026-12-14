@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "npm run check:ml-pricing && tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check:ml-pricing": "node -e \"const f=require('fs');if(f.readFileSync('supabase/functions/_shared/ml-pricing.ts','utf8')!==f.readFileSync('src/helpers/mlPricing.ts','utf8')){console.error('ml-pricing.ts y src/helpers/mlPricing.ts difieren: copiar uno sobre el otro');process.exit(1)}\""
   },
   "dependencies": {
     "@formspree/react": "^3.0.0",

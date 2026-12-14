@@ -144,6 +144,14 @@ export const productSchema = z.object({
 		.max(1000, 'El margen no puede pasar de 1000%')
 		.optional()
 		.default(0),
+	// Excepción de GANANCIA NETA en ML (modo 'profit'): pisa tramo/categoría.
+	manualProfitMl: z.boolean().optional().default(false),
+	profitPercentMl: z
+		.number({ invalid_type_error: 'La ganancia tiene que ser un número' })
+		.min(0, 'La ganancia no puede ser negativa')
+		.max(500, 'La ganancia no puede pasar de 500%')
+		.optional()
+		.default(0),
 	// Piso PVP de la marca (products.pvp_floor): el precio nunca baja del PVP que
 	// manda CDR (pvp en la web, pvpml en ML). Auto para impresoras/AMS Bambu Lab.
 	pvpFloor: z.boolean().optional().default(false),

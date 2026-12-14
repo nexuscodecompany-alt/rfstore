@@ -60,6 +60,8 @@ const initialState: ProductFormValues = {
   marginPercent: 0,
   manualPriceMl: false,
   marginPercentMl: 0,
+  manualProfitMl: false,
+  profitPercentMl: 0,
   pvpFloor: false,
 };
 
@@ -206,6 +208,12 @@ export const FormProduct = ({ titleForm }: Props) => {
           (product as { ml_margin_override_percent?: number | null })
             .ml_margin_override_percent ?? 0
         ),
+        manualProfitMl: hasMarginOverride(
+          (product as { ml_profit_override_percent?: number | null }).ml_profit_override_percent
+        ),
+        profitPercentMl: Number(
+          (product as { ml_profit_override_percent?: number | null }).ml_profit_override_percent ?? 0
+        ),
         pvpFloor: (product as { pvp_floor?: boolean }).pvp_floor === true,
       };
 
@@ -231,10 +239,13 @@ export const FormProduct = ({ titleForm }: Props) => {
             (product as { ml_margin_override_percent?: number | null } | undefined)
               ?.ml_margin_override_percent ?? null;
           const next = payload.mlMarginOverride ?? null;
+          const differs = (a: number | null, b: number | null) =>
+            a === null || b === null ? a !== b : Number(a) !== Number(b);
+          const prevProfit =
+            (product as { ml_profit_override_percent?: number | null } | undefined)
+              ?.ml_profit_override_percent ?? null;
           const marginChanged =
-            prev === null || next === null
-              ? prev !== next
-              : Number(prev) !== Number(next);
+            differs(prev, next) || differs(prevProfit, payload.mlProfitOverride ?? null);
           if (!isInMl || !marginChanged || !product?.id) return;
           repriceProductsMl([product.id])
             .then(() =>
@@ -282,6 +293,7 @@ export const FormProduct = ({ titleForm }: Props) => {
       // Precio manual apagado -> null, o sea vuelve al margen por tramo.
       marginOverride: data.manualPrice ? Number(data.marginPercent ?? 0) : null,
       mlMarginOverride: data.manualPriceMl ? Number(data.marginPercentMl ?? 0) : null,
+      mlProfitOverride: data.manualProfitMl ? Number(data.profitPercentMl ?? 0) : null,
       pvpFloor: data.pvpFloor === true,
     };
 
@@ -290,7 +302,7 @@ export const FormProduct = ({ titleForm }: Props) => {
     // moviendo el costo y el precio final se le cambia a cada rato.
     const needsLocksPrompt =
       isCdrProduct &&
-      (data.manualPrice === true || data.manualPriceMl === true) &&
+      (data.manualPrice === true || data.manualPriceMl === true || data.manualProfitMl === true) &&
       !!product?.id &&
       (product as { price_locked?: boolean }).price_locked !== true;
 
@@ -467,6 +479,7 @@ export const FormProduct = ({ titleForm }: Props) => {
             setValue={setValue}
             categoryId={watchCategory}
             subcategoryId={watch("subcategoryId")}
+            productId={product?.id}
             isCdrProduct={isCdrProduct}
             pvpWeb={Number((product as { cdr_pvp_usd?: number | null } | undefined)?.cdr_pvp_usd ?? 0) || 0}
             pvpMl={Number((product as { cdr_pvpml_usd?: number | null } | undefined)?.cdr_pvpml_usd ?? 0) || 0}

@@ -17,6 +17,7 @@
 // empuja el precio DIRECTO al hijo cuando quedo desalineado. Si el hijo ya coincide no
 // hace nada (el 99% del tiempo ML ya lo espejo).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
+import { computeMlPrice } from '../_shared/ml-pricing.ts';
 
 const corsHeaders = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -60,25 +61,13 @@ async function mlReq(path: string, method: string, token: string, body?: any): P
   return { ok: r.ok, status: r.status, data: d };
 }
 
-// Misma resolucion de margen que ml-reprice-active / ml-publish-item.
-function resolveMlMargin(cfg: any, cost: number, categoryId: string | null, subcategoryId: string | null, fallback: number): number {
-  if (!cfg || typeof cfg !== 'object') return fallback;
-  const subOv = cfg.subcategory_overrides || {};
-  const catOv = cfg.category_overrides || {};
-  if (subcategoryId && subOv[subcategoryId] != null) return Number(subOv[subcategoryId]);
-  if (categoryId && catOv[categoryId] != null) return Number(catOv[categoryId]);
-  const tiers = Array.isArray(cfg.tiers) ? cfg.tiers : [];
-  for (const t of tiers) { if (t.max == null) return Number(t.pct); if (cost <= Number(t.max)) return Number(t.pct); }
-  return fallback;
-}
-
-// floor: piso PVP de la marca para ML (products.ml_price_floor_usd, USD con IVA). Se aplica
-// sobre el monto en USD con IVA ANTES de decidir la moneda; null/0 = sin piso.
-function computePriceAndCurrency(cost: number, markup: number, iva: number, fx: number, threshold: number, floor?: number | null): { price: number; currency_id: 'USD' | 'UYU' } {
-  let withIva = cost * (1 + markup / 100) * (1 + iva / 100);
-  if (Number(floor) > 0) withIva = Math.max(withIva, Number(floor));
-  if (cost > threshold) return { price: Math.ceil(withIva), currency_id: 'USD' };
-  return { price: Math.ceil(withIva * fx), currency_id: 'UYU' };
+// Formula de precio: _shared/ml-pricing.ts, la MISMA que ml-reprice-active (v16, 2026-12-14).
+// Antes esta copia ignoraba el margen manual del producto: el hijo de catalogo quedaba con un
+// precio distinto al del padre.
+function overrideOf(raw: any): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  return isNaN(n) ? null : n;
 }
 
 async function getFxRate(): Promise<number> {
@@ -126,6 +115,7 @@ Deno.serve(async (req: Request) => {
     const hasCfg = cfg && typeof cfg === 'object';
     const iva = hasCfg && cfg.iva_percent != null ? Number(cfg.iva_percent) : Number(pricingConfig?.iva_percent ?? 22);
     const threshold = hasCfg && cfg.usd_threshold != null ? Number(cfg.usd_threshold) : Number(settings.get('ml_usd_threshold') ?? 100);
+    const effCfg: any = { ...(hasCfg ? cfg : {}), iva_percent: iva, usd_threshold: threshold };
 
     const { token, userId } = await getToken();
     const fx = await getFxRate();
@@ -162,7 +152,7 @@ Deno.serve(async (req: Request) => {
         continue;
       }
 
-      const { data: map } = await supabase.from('ml_item_mapping').select('product_id, variant_id, products(price_usd, category_id, subcategory_id, ml_price_floor_usd)').eq('ml_item_id', refId).maybeSingle();
+      const { data: map } = await supabase.from('ml_item_mapping').select('product_id, variant_id, fee_commission_pct, fee_shipping_uyu, products(price_usd, category_id, subcategory_id, ml_margin_override_percent, ml_profit_override_percent, ml_price_floor_usd)').eq('ml_item_id', refId).maybeSingle();
       const prod: any = (map as any)?.products;
       const cost = Number(prod?.price_usd);
       if (!map || !cost || cost <= 0) {
@@ -171,9 +161,16 @@ Deno.serve(async (req: Request) => {
         continue;
       }
 
-      const ivaCost = cost * (1 + iva / 100);
-      const margin = resolveMlMargin(cfg, ivaCost, prod?.category_id ?? null, prod?.subcategory_id ?? null, fallbackMarkup);
-      const calc = computePriceAndCurrency(cost, margin, iva, fx, threshold, prod?.ml_price_floor_usd);
+      const out = computeMlPrice(effCfg, {
+        costUsd: cost, fx,
+        categoryId: prod?.category_id ?? null, subcategoryId: prod?.subcategory_id ?? null,
+        markupOverride: overrideOf(prod?.ml_margin_override_percent),
+        profitOverride: overrideOf(prod?.ml_profit_override_percent),
+        floorUsd: prod?.ml_price_floor_usd,
+        fees: { commissionPct: (map as any).fee_commission_pct, shippingUyu: (map as any).fee_shipping_uyu },
+        fallbackMarkup,
+      });
+      const calc = { price: out.price, currency_id: out.currency };
 
       if (Number(it.price) === calc.price && it.currency_id === calc.currency_id) {
         inSync++; report.push({ id: it.id, title: it.title, action: 'ok', price: calc.price, currency: calc.currency_id });

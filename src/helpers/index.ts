@@ -1,6 +1,9 @@
 import type { ShippingZoneName } from '../constants/shipping';
 import { Color, OrderWithCustomer, Product, VariantProduct } from '../interfaces';
 import { supabase } from '../supabase/client';
+import { computeMlPrice, type MlPriceOut, type MlProfitSettings } from './mlPricing';
+
+export * from './mlPricing';
 
 /* ====================================================================== */
 /*  CLASIFICACIÓN DE ÓRDENES (panel admin)                                 */
@@ -437,7 +440,42 @@ export interface MlPricingConfig {
 	tiers: PricingTier[]; // margen por tramo de costo (fallback)
 	category_overrides: Record<string, number>; // category_id -> margen %
 	subcategory_overrides: Record<string, number>; // subcategory_id -> margen %
+	// 'markup' (recargo sobre el costo, historico) | 'profit' (ganancia neta despues de los
+	// costos de ML). Ver src/helpers/mlPricing.ts.
+	mode?: 'markup' | 'profit';
+	profit?: MlProfitSettings & { schedule_checked_at?: string };
 }
+
+// Precio ML de un producto para MOSTRAR en el panel (misma formula que las edge functions).
+// fees = costos reales de la publicacion (ml_item_mapping.fee_*); sin publicacion se usan los
+// maximos de respaldo. usd = precio expresado en USD aunque la publicacion vaya en pesos.
+export const mlPriceForProduct = (
+	cfg: MlPricingConfig,
+	fx: number,
+	p: {
+		cost: number;
+		categoryId?: string | null;
+		subcategoryId?: string | null;
+		markupOverride?: number | null;
+		profitOverride?: number | null;
+		floorUsd?: number | null;
+		commissionPct?: number | null;
+		shippingUyu?: number | null;
+	}
+): (MlPriceOut & { usd: number }) | null => {
+	if (!p.cost || p.cost <= 0 || !fx || fx <= 0) return null;
+	const out = computeMlPrice(cfg, {
+		costUsd: p.cost,
+		fx,
+		categoryId: p.categoryId ?? null,
+		subcategoryId: p.subcategoryId ?? null,
+		markupOverride: p.markupOverride ?? null,
+		profitOverride: p.profitOverride ?? null,
+		floorUsd: p.floorUsd ?? null,
+		fees: { commissionPct: p.commissionPct ?? null, shippingUyu: p.shippingUyu ?? null },
+	});
+	return { ...out, usd: out.currency === 'USD' ? out.price : out.price / fx };
+};
 
 // Default = comportamiento histórico (margen plano 30% + IVA 22% + umbral USD 100).
 export const DEFAULT_ML_PRICING: MlPricingConfig = {

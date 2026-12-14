@@ -5,10 +5,11 @@ import { MlPricingRulesSection } from '../../components/dashboard/MlPricingRules
 import { CompareAtSection } from '../../components/dashboard/CompareAtSection';
 import { getPricingConfig } from '../../actions/pricing';
 import { getMlPricingConfig } from '../../actions/ml-pricing';
+import { useUsdUyuRate } from '../../hooks';
 import {
 	salePrice,
 	formatPrice,
-	mlMarginFor,
+	mlPriceForProduct,
 	DEFAULT_PRICING,
 	DEFAULT_ML_PRICING,
 } from '../../helpers';
@@ -25,8 +26,10 @@ export const DashboardMarginsPage = () => {
 	// Precio ML en USD (para comparar contra RF en la misma moneda), aunque el
 	// listing real vaya en pesos: costo × (1 + margen) × (1 + IVA).
 	const mlCfgEff = mlCfg ?? DEFAULT_ML_PRICING;
-	const mlMarginPct = mlMarginFor(c, null, null, mlCfgEff);
-	const mlUsd = c > 0 ? c * (1 + mlMarginPct / 100) * (1 + mlCfgEff.iva_percent / 100) : 0;
+	const fx = useUsdUyuRate().data?.rate ?? 0;
+	// Misma formula que las publicaciones (modo recargo o ganancia neta, con costos de respaldo).
+	const mlOut = mlPriceForProduct(mlCfgEff, fx > 0 ? fx : 40, { cost: c });
+	const mlUsd = mlOut?.usd ?? 0;
 
 	const tabCls = (active: boolean) =>
 		`px-4 py-2 text-sm font-semibold border-b-2 -mb-px transition-colors ${
@@ -60,6 +63,11 @@ export const DashboardMarginsPage = () => {
 					</div>
 					<div className='text-sm text-ink-600'>
 						Precio ML: <span className='text-lg font-bold text-blue-700'>{formatPrice(mlUsd)}</span>
+						{mlOut && (
+							<span className='ml-1 text-xs text-ink-500'>
+								(queda neto USD {mlOut.breakdown.profitUsd.toFixed(2)} · {mlOut.breakdown.profitPct.toFixed(1)} %)
+							</span>
+						)}
 					</div>
 				</div>
 				<p className='text-[11px] text-ink-400 mt-2'>

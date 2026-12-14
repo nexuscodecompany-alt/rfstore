@@ -11,6 +11,7 @@ import {
   useNewProductsCount,
   useContentDirtyCount,
   usePricingConfig,
+  useUsdUyuRate,
   usePublishMlItem,
   useUpdateMlContent,
   useSetProductSyncLocks,
@@ -22,7 +23,7 @@ import {
 } from '../../../hooks';
 import { useQuery } from '@tanstack/react-query';
 import { Loader } from '../../shared/Loader';
-import { formatDate, formatPrice, salePrice, mlMarginFor, hasMarginOverride, DEFAULT_ML_PRICING, type MlPricingConfig } from '../../../helpers';
+import { formatDate, formatPrice, salePrice, mlPriceForProduct, hasMarginOverride, DEFAULT_ML_PRICING, type MlPricingConfig } from '../../../helpers';
 import { getMlPricingConfig } from '../../../actions/ml-pricing';
 import type { MlAttrInput, MlMissingAttr } from '../../../actions/ml';
 import { CdrSyncLocksModal, type CdrSyncLocksValue } from './CdrSyncLocksModal';
@@ -1165,6 +1166,7 @@ interface PriceCellsProps {
     subcategory_id?: string | null;
     margin_override_percent?: number | null;
     ml_margin_override_percent?: number | null;
+    ml_profit_override_percent?: number | null;
   };
   mlCfg: MlPricingConfig;
 }
@@ -1182,6 +1184,7 @@ const ManualChip = ({ margin }: { margin: number }) => (
 
 const PriceCellsForProduct = ({ product, mlCfg }: PriceCellsProps) => {
   const pricing = usePricingConfig();
+  const fx = useUsdUyuRate().data?.rate ?? 0;
   const cost = Number(product.price_usd ?? 0);
   // Un margen manual por canal: en ML se vende más caro que en la web, así que son
   // dos números independientes.
@@ -1190,17 +1193,21 @@ const PriceCellsForProduct = ({ product, mlCfg }: PriceCellsProps) => {
   // Mismo cálculo que la web pública: usa la config de márgenes guardada (no el default).
   // Con piso PVP de la marca (products.web_price_floor_usd) el precio nunca baja de ahí.
   const web = salePrice(cost, pricing, webOverride, (product as { web_price_floor_usd?: number | null }).web_price_floor_usd);
-  // Precio ML en USD (mismo criterio que la web), aunque el listing real pueda ir
-  // en pesos al BROU: costo × (1 + margen) × (1 + IVA).
-  const mlMarginPct = mlMarginFor(
+  // Precio ML con la MISMA formula que las edge functions (_shared/ml-pricing.ts), en USD
+  // aunque la publicacion vaya en pesos. En modo ganancia neta, sin los costos reales de la
+  // publicacion (no vienen en este listado) se usan los de respaldo: es una estimacion.
+  const isProfit = mlCfg.mode === 'profit';
+  const mlProfitOverride = product.ml_profit_override_percent;
+  const mlActiveOverride = isProfit ? mlProfitOverride : mlOverride;
+  const ml = mlPriceForProduct(mlCfg, fx > 0 ? fx : 40, {
     cost,
-    product.category_id ?? null,
-    product.subcategory_id ?? null,
-    mlCfg,
-    mlOverride
-  );
-  const mlFloor = Number((product as { ml_price_floor_usd?: number | null }).ml_price_floor_usd ?? 0) || 0;
-  const mlUsd = cost > 0 ? Math.max(cost * (1 + mlMarginPct / 100) * (1 + mlCfg.iva_percent / 100), mlFloor) : 0;
+    categoryId: product.category_id ?? null,
+    subcategoryId: product.subcategory_id ?? null,
+    markupOverride: mlOverride ?? null,
+    profitOverride: mlProfitOverride ?? null,
+    floorUsd: (product as { ml_price_floor_usd?: number | null }).ml_price_floor_usd ?? null,
+  });
+  const mlUsd = ml?.usd ?? 0;
   return (
     <>
       <td className='p-4 align-middle text-xs font-medium tracking-tighter'>
@@ -1213,9 +1220,16 @@ const PriceCellsForProduct = ({ product, mlCfg }: PriceCellsProps) => {
         )}
       </td>
       <td className='p-4 align-middle text-xs font-medium tracking-tighter text-blue-700'>
-        {cost > 0 ? formatPrice(mlUsd) : '—'}
-        {cost > 0 && hasMarginOverride(mlOverride) && (
-          <ManualChip margin={Number(mlOverride)} />
+        <span title={ml ? `Ganancia neta estimada en ML: USD ${ml.breakdown.profitUsd.toFixed(2)} (${ml.breakdown.profitPct.toFixed(1)} %)` : undefined}>
+          {cost > 0 ? formatPrice(mlUsd) : '—'}
+        </span>
+        {cost > 0 && hasMarginOverride(mlActiveOverride) && (
+          <ManualChip margin={Number(mlActiveOverride)} />
+        )}
+        {ml && (
+          <span className={`block text-[10px] font-normal ${ml.breakdown.profitUsd < 0 ? 'text-rose-600' : 'text-slate-400'}`}>
+            gana {ml.breakdown.profitPct.toFixed(1)} %
+          </span>
         )}
       </td>
     </>
