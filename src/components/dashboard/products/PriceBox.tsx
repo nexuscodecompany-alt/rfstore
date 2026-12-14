@@ -5,7 +5,7 @@ import { ProductFormValues } from '../../../lib/validators';
 import { usePricingConfig, useUsdUyuRate } from '../../../hooks';
 import { getMlPricingConfig } from '../../../actions/ml-pricing';
 import { getMlFeesForProduct } from '../../../actions/ml';
-import { BreakdownTable } from '../MlPricingRulesSection';
+import { BreakdownTable } from '../MlProfitPricingSection';
 import {
 	DEFAULT_ML_PRICING,
 	formatPriceCurrency,

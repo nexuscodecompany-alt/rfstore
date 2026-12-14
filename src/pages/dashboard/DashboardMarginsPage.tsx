@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { DashboardPricingPage } from './DashboardPricingPage';
 import { MlPricingRulesSection } from '../../components/dashboard/MlPricingRulesSection';
+import { MlProfitPricingSection } from '../../components/dashboard/MlProfitPricingSection';
 import { CompareAtSection } from '../../components/dashboard/CompareAtSection';
 import { getPricingConfig } from '../../actions/pricing';
 import { getMlPricingConfig } from '../../actions/ml-pricing';
@@ -89,7 +90,11 @@ export const DashboardMarginsPage = () => {
 						<CompareAtSection />
 					</>
 				) : (
-					<MlPricingRulesSection />
+					<>
+						<MlPricingRulesSection />
+						{/* Modo nuevo en vista previa: no guarda nada hasta que el admin dé el OK. */}
+						<MlProfitPricingSection />
+					</>
 				)}
 			</div>
 		</div>
