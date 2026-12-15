@@ -50,6 +50,7 @@ export const MlProfitPricingSection = () => {
 	useEffect(() => { if (data) setCfg({ ...data, mode: 'profit' }); }, [data]);
 
 	const profit: MlProfitSettings = cfg.profit ?? DEFAULT_ML_PROFIT;
+	const isLive = data?.mode === 'profit';
 	const isProfit = true;
 
 	const { data: feesStatus, refetch: refetchFees } = useQuery({
@@ -69,7 +70,7 @@ export const MlProfitPricingSection = () => {
 		},
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ['ml_pricing_config'] });
-			toast.success('Tramos guardados. Todavía no se aplican: los precios de ML no cambiaron.');
+			toast.success(isLive ? 'Tramos guardados. Los precios de ML se actualizan solos en unos minutos.' : 'Tramos guardados. Todavía no se aplican: los precios de ML no cambiaron.');
 		},
 		onError: (e: Error) => toast.error(e.message),
 	});
@@ -176,7 +177,11 @@ export const MlProfitPricingSection = () => {
 				<h2 className='flex flex-wrap items-center gap-2 font-semibold'>
 					<span className='rounded bg-blue-600 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white'>Nuevo</span>
 					Margen por ganancia limpia
-					<span className='rounded bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800'>VISTA PREVIA</span>
+					{isLive ? (
+						<span className='rounded bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800'>ACTIVO</span>
+					) : (
+						<span className='rounded bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800'>VISTA PREVIA</span>
+					)}
 				</h2>
 				<p className='text-sm text-gray-600 mt-1'>
 					Elegís <b>cuánto querés ganar limpio</b> según el costo del producto. El sistema trae de Mercado Libre la
@@ -186,10 +191,17 @@ export const MlProfitPricingSection = () => {
 					<b>Precio en ML</b> = (costo con IVA + ganancia + envío + cargo fijo) ÷ (1 − comisión de ML)
 				</div>
 			</div>
+			{isLive ? (
+				<p className='rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900'>
+					<b>Activo:</b> estos tramos ponen los precios de Mercado Libre. Si cambiás algo y guardás, las publicaciones se
+					actualizan solas en unos 15 minutos.
+				</p>
+			) : (
 			<p className='rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900'>
 				<b>Todavía no está activo:</b> podés armar y guardar los tramos acá, pero Mercado Libre sigue con los márgenes de la
 				sección de arriba hasta que se active.
 			</p>
+			)}
 
 			{/* Tramos */}
 			<div>
@@ -317,9 +329,11 @@ export const MlProfitPricingSection = () => {
 					className='px-4 py-2 border border-gray-300 bg-white text-gray-800 rounded-md text-sm disabled:opacity-50'
 					title='Guarda los tramos y opciones de esta sección. No cambia ningún precio hasta que se active.'
 				>
-					{savingProfit ? 'Guardando...' : 'Guardar tramos (sin activar)'}
+					{savingProfit ? 'Guardando...' : isLive ? 'Guardar tramos' : 'Guardar tramos (sin activar)'}
 				</button>
-				<span className='text-xs text-gray-500'>Ninguno de los dos botones cambia precios en Mercado Libre.</span>
+				<span className='text-xs text-gray-500'>
+					{isLive ? 'Simular no cambia nada. Guardar actualiza los precios de ML en unos minutos.' : 'Ninguno de los dos botones cambia precios en Mercado Libre.'}
+				</span>
 			</div>
 			<details className='rounded-lg border border-gray-200 p-4'>
 				<summary className='cursor-pointer text-sm font-semibold text-gray-700'>Opciones avanzadas (respaldos, cargo fijo, IVA, excepciones por categoría)</summary>

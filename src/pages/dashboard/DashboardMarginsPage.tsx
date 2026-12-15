@@ -90,11 +90,26 @@ export const DashboardMarginsPage = () => {
 						<CompareAtSection />
 					</>
 				) : (
-					<>
-						<MlPricingRulesSection />
-						{/* Modo nuevo en vista previa: no guarda nada hasta que el admin dé el OK. */}
-						<MlProfitPricingSection />
-					</>
+					mlCfg?.mode === 'profit' ? (
+						<>
+							{/* Activo desde el 15/12/2026: la ganancia limpia pone los precios de ML. */}
+							<MlProfitPricingSection />
+							<details className='rounded-lg border border-gray-200 bg-white p-4'>
+								<summary className='cursor-pointer text-sm font-semibold text-gray-500'>
+									Márgenes anteriores por recargo (ya no se usan)
+								</summary>
+								<div className='mt-4'>
+									<MlPricingRulesSection />
+								</div>
+							</details>
+						</>
+					) : (
+						<>
+							<MlPricingRulesSection />
+							{/* Modo nuevo en vista previa hasta que se active (mode='profit'). */}
+							<MlProfitPricingSection />
+						</>
+					)
 				)}
 			</div>
 		</div>
