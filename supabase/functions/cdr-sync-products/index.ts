@@ -1,5 +1,8 @@
 // deno-lint-ignore-file no-explicit-any
-// Edge Function: cdr-sync-products (v36)
+// Edge Function: cdr-sync-products (v37)
+// v37 (2026-12-15): productos que entraron SIN fotos (CDR los publico antes de cargarlas)
+//  quedaban asi para siempre. backfillMissingImages las baja cuando el producto vuelve a
+//  venir con galeria. Sin consultas extra a CDR; best-effort, no frena el cursor.
 // v36 (2026-10-14): el mail "se RECUPERO" salia en cada corrida (la marca no se podia
 //  limpiar con null: app_settings.value es NOT NULL). Ahora se borra la fila.
 // v35 (2026-10-14): CDR BLOQUEO el usuario por pedir el catalogo completo (fecha 2015)
@@ -371,6 +374,52 @@ async function insertNewProduct(p: CdrProduct, counters: any): Promise<void> {
 	}
 }
 
+// v37: completa las imagenes de productos que ya existen pero quedaron sin fotos.
+const MAX_IMAGE_BACKFILL_PER_RUN = 20;
+async function backfillMissingImages(toUpdate: CdrProduct[], counters: any): Promise<void> {
+	counters.images_backfilled = 0;
+	const withGallery = toUpdate.filter(p => p.codigo && (p.galeria ?? []).some(g => g?.img));
+	if (withGallery.length === 0) return;
+	const byCode = new Map(withGallery.map(p => [p.codigo as string, p]));
+	const codes = [...byCode.keys()];
+	const missing: { id: string; external_code: string }[] = [];
+	for (let i = 0; i < codes.length; i += 200) {
+		const { data, error } = await supabase
+			.from('products')
+			.select('id, external_code, images')
+			.eq('source', 'cdr')
+			.in('external_code', codes.slice(i, i + 200));
+		if (error) { (counters.image_backfill_errors ??= []).push(`select: ${error.message}`); return; }
+		for (const r of (data ?? []) as any[]) {
+			if (!Array.isArray(r.images) || r.images.filter(Boolean).length === 0) missing.push({ id: r.id, external_code: r.external_code });
+		}
+	}
+	counters.images_missing_seen = missing.length;
+	for (const m of missing.slice(0, MAX_IMAGE_BACKFILL_PER_RUN)) {
+		const gallery = (byCode.get(m.external_code)?.galeria ?? []).filter(g => g?.img);
+		const urls: string[] = [];
+		const md5s: Record<string, string> = {};
+		for (let i = 0; i < gallery.length; i += IMAGE_CONCURRENCY) {
+			const chunk = gallery.slice(i, i + IMAGE_CONCURRENCY);
+			const res = await Promise.allSettled(chunk.map((g, j) => downloadImage(m.external_code, i + j, g.img).then(r => ({ ...r, idx: i + j, md5: g.md5 }))));
+			for (const r of res) {
+				if (r.status === 'fulfilled') { urls.push(r.value.publicUrl); md5s[String(r.value.idx)] = r.value.md5; counters.images_downloaded++; }
+				else (counters.image_backfill_errors ??= []).push(`img ${m.external_code}: ${r.reason?.message ?? r.reason}`);
+			}
+		}
+		if (urls.length === 0) continue;
+		// Solo si SIGUE vacio (no pisar fotos que el admin haya subido mientras tanto).
+		const { data: upd, error: upErr } = await supabase
+			.from('products')
+			.update({ images: urls, image_md5s: md5s })
+			.eq('id', m.id)
+			.or('images.is.null,images.eq.{}')
+			.select('id');
+		if (upErr) (counters.image_backfill_errors ??= []).push(`update ${m.external_code}: ${upErr.message}`);
+		else if ((upd ?? []).length > 0) { counters.images_backfilled++; (counters.images_backfilled_list ??= []).push(m.external_code); }
+	}
+}
+
 async function runSync(mode: 'new-only' | 'update-prices' | 'full', counters: any, force?: { enabled: boolean; dryRun: boolean }, fullFeed?: boolean) {
 	// v29: la fecha ya NO es fija. Cada modo lleva su cursor y pide solo lo que
 	// cambio desde su ultima corrida OK.
@@ -556,6 +605,15 @@ async function runSync(mode: 'new-only' | 'update-prices' | 'full', counters: an
 					if (Array.isArray(rc?.changed)) for (const c of rc.changed) counters.content_changed_list.push(c);
 				}
 			}
+		}
+		if (mode === 'update-prices' || mode === 'full') {
+			// v37: fotos que faltan. Las imagenes solo se bajaban en el ALTA: si CDR publicaba el
+			// producto antes de cargarle las fotos, quedaba sin imagen para siempre. Ahora, si un
+			// producto que ya tenemos SIN imagenes vuelve a venir con galeria, se bajan aca.
+			// No hace ninguna consulta extra a CDR (usa lo que ya llego). Best-effort: un fallo
+			// NO marca la corrida como fallida (el cursor avanza igual) y se reintenta la proxima
+			// vez que CDR mande el producto.
+			await backfillMissingImages(toUpdate, counters);
 		}
 		counters.ok = counters.errors.length === 0;
 		counters.finished_at = new Date().toISOString();
