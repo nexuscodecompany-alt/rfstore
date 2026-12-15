@@ -30,6 +30,10 @@ export interface MlProfitSettings {
 	free_shipping_from_uyu: number; // desde este precio (en pesos) el envio lo paga el vendedor
 	fallback_commission_pct: number; // respaldo si no hay comision real de la API
 	fallback_shipping_uyu: number; // respaldo si no hay envio real de la API
+	// Envio FIJO que se mete en el precio desde free_shipping_from_uyu (15/12/2026: el
+	// dueño usa Flex y le cuesta $290 por envio). Si esta, pisa al envio de la API y al
+	// respaldo. null = usar el envio que informa ML por publicacion.
+	fixed_shipping_uyu: number | null;
 	fee_iva_percent: number; // IVA a sumarle a comision+cargo fijo+envio (0 = ya vienen con IVA)
 }
 
@@ -64,6 +68,7 @@ export const DEFAULT_ML_PROFIT: MlProfitSettings = {
 	free_shipping_from_uyu: 1000,
 	fallback_commission_pct: 16,
 	fallback_shipping_uyu: 350,
+	fixed_shipping_uyu: 290,
 	fee_iva_percent: 0,
 };
 
@@ -93,6 +98,8 @@ export function normalizeProfitSettings(raw: any): MlProfitSettings {
 		free_shipping_from_uyu: num(raw.free_shipping_from_uyu, d.free_shipping_from_uyu),
 		fallback_commission_pct: num(raw.fallback_commission_pct, d.fallback_commission_pct),
 		fallback_shipping_uyu: num(raw.fallback_shipping_uyu, d.fallback_shipping_uyu),
+		fixed_shipping_uyu:
+			raw.fixed_shipping_uyu === null ? null : num(raw.fixed_shipping_uyu, d.fixed_shipping_uyu ?? 0),
 		fee_iva_percent: num(raw.fee_iva_percent, d.fee_iva_percent),
 	};
 }
@@ -145,7 +152,7 @@ export interface MlCostBreakdown {
 	profitUsd: number; // netUsd - costo con IVA
 	profitPct: number; // sobre el costo con IVA
 	commissionSource: 'api' | 'fallback';
-	shippingSource: 'api' | 'fallback';
+	shippingSource: 'api' | 'fallback' | 'fixed';
 }
 
 // Cuanto nos queda de un precio dado (sirve en los dos modos, para mostrar la ganancia).
@@ -161,7 +168,8 @@ export function mlBreakdownAt(
 	const hasC = fees.commissionPct !== null && fees.commissionPct !== undefined && !isNaN(Number(fees.commissionPct));
 	const hasS = fees.shippingUyu !== null && fees.shippingUyu !== undefined && !isNaN(Number(fees.shippingUyu));
 	const c = hasC ? Number(fees.commissionPct) : s.fallback_commission_pct;
-	const ship = hasS ? Number(fees.shippingUyu) : s.fallback_shipping_uyu;
+	const hasFixed = s.fixed_shipping_uyu !== null && s.fixed_shipping_uyu !== undefined;
+	const ship = hasFixed ? Number(s.fixed_shipping_uyu) : hasS ? Number(fees.shippingUyu) : s.fallback_shipping_uyu;
 	const priceUyu = currency === 'USD' ? price * fx : price;
 	const commissionUyu = (priceUyu * c) / 100;
 	const fixedUyu = fixedFeeFor(s.fixed_fee_bands, priceUyu);
@@ -185,7 +193,7 @@ export function mlBreakdownAt(
 		profitUsd,
 		profitPct: costIvaUsd > 0 ? (profitUsd / costIvaUsd) * 100 : 0,
 		commissionSource: hasC ? 'api' : 'fallback',
-		shippingSource: hasS ? 'api' : 'fallback',
+		shippingSource: hasFixed ? 'fixed' : hasS ? 'api' : 'fallback',
 	};
 }
 
@@ -206,7 +214,9 @@ export function mlProfitPrice(
 	const k = 1 + (s.fee_iva_percent || 0) / 100;
 	const probe = mlBreakdownAt(1, 'UYU', costUsd, ivaPct, fx, fees, s);
 	const c = probe.commissionPct;
-	const ship = fees.shippingUyu !== null && fees.shippingUyu !== undefined && !isNaN(Number(fees.shippingUyu)) ? Number(fees.shippingUyu) : s.fallback_shipping_uyu;
+	const ship = probe.shippingSource === 'fixed'
+		? Number(s.fixed_shipping_uyu)
+		: fees.shippingUyu !== null && fees.shippingUyu !== undefined && !isNaN(Number(fees.shippingUyu)) ? Number(fees.shippingUyu) : s.fallback_shipping_uyu;
 	const denom = 1 - (c * k) / 100;
 	if (denom <= 0) throw new Error('ml_commission_too_high');
 	const ok = (P: number) => mlBreakdownAt(P, currency, costUsd, ivaPct, fx, fees, s).netUsd >= target - 1e-9;

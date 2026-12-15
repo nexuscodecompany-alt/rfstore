@@ -232,6 +232,38 @@ export const MlProfitPricingSection = () => {
 				</p>
 			</div>
 
+			{/* Envio dentro del precio */}
+			<div className='rounded-lg border border-gray-200 p-4'>
+				<h3 className='text-sm font-semibold'>Envío dentro del precio</h3>
+				<p className='mt-0.5 text-xs text-gray-600'>
+					Desde <b>{formatPriceCurrency(profit.free_shipping_from_uyu, 'UYU')}</b> ML obliga envío gratis: este monto se suma al
+					precio para que lo pague el cliente igual. Por debajo, el envío lo paga el cliente aparte y no se suma nada.
+				</p>
+				<div className='mt-2 flex flex-wrap items-center gap-3'>
+					<label className='flex items-center gap-2 text-sm text-gray-700'>
+						Envío $
+						{profit.fixed_shipping_uyu === null ? (
+							<span className='text-sm text-gray-400'>el de ML</span>
+						) : (
+							<NumInput
+								value={profit.fixed_shipping_uyu}
+								min={0}
+								onChange={n => setProfit({ fixed_shipping_uyu: n })}
+								className='w-24 rounded border border-gray-200 px-2 py-1.5 text-sm font-semibold'
+							/>
+						)}
+					</label>
+					<label className='flex items-center gap-2 text-xs text-gray-500'>
+						<input
+							type='checkbox'
+							checked={profit.fixed_shipping_uyu === null}
+							onChange={e => setProfit({ fixed_shipping_uyu: e.target.checked ? null : 290 })}
+						/>
+						Usar el envío que informa ML para cada publicación
+					</label>
+				</div>
+			</div>
+
 			{/* Vista previa */}
 			<div className='rounded-lg border border-blue-200 bg-blue-50/50 p-4'>
 				<h3 className='text-sm font-semibold mb-2'>Probar con un producto</h3>
@@ -438,7 +470,7 @@ export const BreakdownTable = ({
 	const rows: [string, string, string?][] = [
 		[`Comisión ML ${pct(b.commissionPct)}`, `− ${both(b.commissionUyu)}`, b.commissionSource === 'fallback' ? 'respaldo' : 'real'],
 		['Cargo fijo', b.fixedUyu > 0 ? `− ${both(b.fixedUyu)}` : '—'],
-		['Envío a cargo nuestro', b.shippingUyu > 0 ? `− ${both(b.shippingUyu)}` : '— (lo paga el comprador)', b.shippingUyu > 0 ? (b.shippingSource === 'fallback' ? 'respaldo' : 'real') : undefined],
+		['Envío a cargo nuestro', b.shippingUyu > 0 ? `− ${both(b.shippingUyu)}` : '— (lo paga el comprador)', b.shippingUyu > 0 ? (b.shippingSource === 'fixed' ? 'fijo' : b.shippingSource === 'fallback' ? 'respaldo' : 'real') : undefined],
 	];
 	if (b.feeIvaUyu > 0) rows.push(['IVA sobre costos ML', `− ${both(b.feeIvaUyu)}`]);
 	rows.push(['Nos entra', usd(b.netUsd)], ['Costo con IVA', `− ${usd(b.costIvaUsd)}`]);
