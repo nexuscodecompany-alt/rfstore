@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { getMlPricingConfig } from '../../actions/ml-pricing';
+import { getMlPricingConfig, updateMlPricingConfig } from '../../actions/ml-pricing';
 import {
 	getMlFeesStatus,
 	refreshMlFees,
@@ -56,6 +56,22 @@ export const MlProfitPricingSection = () => {
 		queryKey: ['ml_fees_status'],
 		queryFn: getMlFeesStatus,
 		refetchInterval: 60_000,
+	});
+
+	// Guarda SOLO los valores del modo ganancia (cfg.profit) sin activarlo: se relee la
+	// config viva y se le pisa únicamente 'profit', así el modo, los tramos de recargo, el
+	// IVA y el umbral de producción quedan como están. Con mode='markup' estos valores no
+	// mueven ningún precio (el reconciliador y los triggers solo los usan en mode='profit').
+	const { mutate: saveProfit, isPending: savingProfit } = useMutation({
+		mutationFn: async () => {
+			const live = await getMlPricingConfig();
+			await updateMlPricingConfig({ ...live, profit: cfg.profit ?? DEFAULT_ML_PROFIT });
+		},
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: ['ml_pricing_config'] });
+			toast.success('Tramos guardados. Todavía no se aplican: los precios de ML no cambiaron.');
+		},
+		onError: (e: Error) => toast.error(e.message),
 	});
 
 	const { mutate: simulate, isPending: simulating } = useMutation({
@@ -171,7 +187,7 @@ export const MlProfitPricingSection = () => {
 				</div>
 			</div>
 			<p className='rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900'>
-				<b>Solo para ver cómo funciona:</b> no guarda nada ni cambia precios. Mercado Libre sigue con los márgenes de la
+				<b>Todavía no está activo:</b> podés armar y guardar los tramos acá, pero Mercado Libre sigue con los márgenes de la
 				sección de arriba hasta que se active.
 			</p>
 
@@ -262,7 +278,15 @@ export const MlProfitPricingSection = () => {
 				>
 					{simulating ? 'Simulando...' : 'Simular sobre mis publicaciones'}
 				</button>
-				<span className='text-xs text-gray-500'>No guarda nada ni toca Mercado Libre.</span>
+				<button
+					onClick={() => saveProfit()}
+					disabled={savingProfit}
+					className='px-4 py-2 border border-gray-300 bg-white text-gray-800 rounded-md text-sm disabled:opacity-50'
+					title='Guarda los tramos y opciones de esta sección. No cambia ningún precio hasta que se active.'
+				>
+					{savingProfit ? 'Guardando...' : 'Guardar tramos (sin activar)'}
+				</button>
+				<span className='text-xs text-gray-500'>Ninguno de los dos botones cambia precios en Mercado Libre.</span>
 			</div>
 			<details className='rounded-lg border border-gray-200 p-4'>
 				<summary className='cursor-pointer text-sm font-semibold text-gray-700'>Opciones avanzadas (respaldos, cargo fijo, IVA, excepciones por categoría)</summary>
@@ -354,7 +378,7 @@ export const MlProfitPricingSection = () => {
 					<label className='flex max-w-xs flex-col text-xs text-gray-600'>
 						IVA sobre los costos de ML (%)
 						<NumInput value={profit.fee_iva_percent} min={0} onChange={n => setProfit({ fee_iva_percent: n })} className='mt-1 w-full rounded border border-gray-200 bg-white px-2 py-1.5 text-sm' />
-						<span className='mt-0.5 text-[11px] text-gray-400'>0 = la comisión, el cargo fijo y el envío ya vienen con IVA. Si ML te los factura + IVA, poné 22.</span>
+						<span className='mt-0.5 text-[11px] text-gray-400'>Dejar en 0. Verificado con la factura real de ML de noviembre 2026: lo que ML descuenta en cada venta es el total, no suma IVA aparte.</span>
 					</label>
 				</div>
 			)}
