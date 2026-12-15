@@ -234,14 +234,15 @@ export const MlProfitPricingSection = () => {
 
 			{/* Envio dentro del precio */}
 			<div className='rounded-lg border border-gray-200 p-4'>
-				<h3 className='text-sm font-semibold'>Envío dentro del precio</h3>
+				<h3 className='text-sm font-semibold'>Envío dentro del precio (mínimo)</h3>
 				<p className='mt-0.5 text-xs text-gray-600'>
 					Desde <b>{formatPriceCurrency(profit.free_shipping_from_uyu, 'UYU')}</b> ML obliga envío gratis: este monto se suma al
-					precio para que lo pague el cliente igual. Por debajo, el envío lo paga el cliente aparte y no se suma nada.
+					precio para que lo pague el cliente igual: se usa <b>el mayor</b> entre este monto y el envío que informa ML para cada
+					publicación. Por debajo, el envío lo paga el cliente aparte y no se suma nada.
 				</p>
 				<div className='mt-2 flex flex-wrap items-center gap-3'>
 					<label className='flex items-center gap-2 text-sm text-gray-700'>
-						Envío $
+						Mínimo $
 						{profit.fixed_shipping_uyu === null ? (
 							<span className='text-sm text-gray-400'>el de ML</span>
 						) : (
