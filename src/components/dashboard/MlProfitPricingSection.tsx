@@ -38,9 +38,9 @@ export const MlProfitPricingSection = () => {
 	const fx = useUsdUyuRate().data?.rate ?? 0;
 	const [cfg, setCfg] = useState<MlPricingConfig>(DEFAULT_ML_PRICING);
 	const [previewCost, setPreviewCost] = useState('100');
-	const [previewCat, setPreviewCat] = useState('');
-	const [previewSub, setPreviewSub] = useState('');
-	const [previewCommission, setPreviewCommission] = useState('');
+	const previewCat = ''; // la prueba es sin categoria (las excepciones van en Opciones avanzadas)
+	const previewSub = '';
+	const [previewCommission, setPreviewCommission] = useState('14.5');
 	const [previewShipping, setPreviewShipping] = useState('');
 	const [newCat, setNewCat] = useState('');
 	const [newSub, setNewSub] = useState('');
@@ -159,30 +159,21 @@ export const MlProfitPricingSection = () => {
 			<div>
 				<h2 className='flex flex-wrap items-center gap-2 font-semibold'>
 					<span className='rounded bg-blue-600 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white'>Nuevo</span>
-					Ganancia neta después de Mercado Libre
+					Margen por ganancia limpia
 					<span className='rounded bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800'>VISTA PREVIA</span>
 				</h2>
-				<p className='text-xs text-gray-500 mt-1'>
-					En vez de un recargo sobre el costo, se fija <b>cuánto tiene que quedar</b> después de la comisión, el cargo fijo y el
-					envío de ML. Precio = (costo con IVA × (1 + ganancia %) + envío + cargo fijo) ÷ (1 − comisión %), redondeado hacia arriba.
+				<p className='text-sm text-gray-600 mt-1'>
+					Elegís <b>cuánto querés ganar limpio</b> según el costo del producto. El sistema trae de Mercado Libre la
+					<b> comisión real de cada producto</b> (y el envío y el cargo fijo si corresponden) y calcula el precio solo.
 				</p>
+				<div className='mt-3 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700'>
+					<b>Precio en ML</b> = (costo con IVA + ganancia + envío + cargo fijo) ÷ (1 − comisión de ML)
+				</div>
 			</div>
 			<p className='rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900'>
-				<b>Esto es solo para ver cómo funciona.</b> Podés cambiar los valores, probar la vista previa y simular sobre las
-				publicaciones reales, pero <b>no se guarda ni cambia ningún precio</b>. Mercado Libre sigue con los márgenes de la
-				sección de arriba. Si te sirve, avisanos y lo activamos.
+				<b>Solo para ver cómo funciona:</b> no guarda nada ni cambia precios. Mercado Libre sigue con los márgenes de la
+				sección de arriba hasta que se active.
 			</p>
-
-			<div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
-				<div>
-					<label className='block text-sm font-medium mb-1'>IVA (%)</label>
-					<NumInput className='border rounded px-3 py-2 w-full' value={cfg.iva_percent} onChange={n => setCfg(c => ({ ...c, iva_percent: n }))} />
-				</div>
-				<div>
-					<label className='block text-sm font-medium mb-1'>Umbral USD (precio en USD por encima)</label>
-					<NumInput className='border rounded px-3 py-2 w-full' value={cfg.usd_threshold} onChange={n => setCfg(c => ({ ...c, usd_threshold: n }))} />
-				</div>
-			</div>
 
 			{/* Tramos */}
 			<div>
@@ -223,6 +214,68 @@ export const MlProfitPricingSection = () => {
 					ℹ️ El tramo se elige por el <b>costo con IVA</b> y el monto <b>“Hasta”</b> se incluye. El siguiente arranca en ese
 					número + 1. {isProfit && <>La ganancia es sobre el costo con IVA: con costo 100 y 7 %, quedan USD 7 netos después de ML.</>}
 				</p>
+			</div>
+
+			{/* Vista previa */}
+			<div className='rounded-lg border border-blue-200 bg-blue-50/50 p-4'>
+				<h3 className='text-sm font-semibold mb-2'>Probar con un producto</h3>
+				<div className='flex flex-wrap items-end gap-3'>
+					<label className='flex flex-col gap-1 text-xs text-gray-500'>
+						Costo USD (sin IVA)
+						<input type='number' value={previewCost} onChange={e => setPreviewCost(e.target.value)} className='w-28 rounded border border-gray-200 px-2 py-1.5 text-sm' />
+					</label>
+					<label className='flex flex-col gap-1 text-xs text-gray-500'>
+						Comisión %
+						<input type='number' value={previewCommission} placeholder={String(profit.fallback_commission_pct)} onChange={e => setPreviewCommission(e.target.value)} className='w-20 rounded border border-gray-200 px-2 py-1.5 text-sm' />
+					</label>
+					<label className='flex flex-col gap-1 text-xs text-gray-500'>
+						Envío $
+						<input type='number' value={previewShipping} placeholder={String(profit.fallback_shipping_uyu)} onChange={e => setPreviewShipping(e.target.value)} className='w-20 rounded border border-gray-200 px-2 py-1.5 text-sm' />
+					</label>
+				</div>
+				{preview && (
+					<div className='mt-3 grid gap-3 sm:grid-cols-[auto,1fr]'>
+						<div>
+							<p className='text-xs text-gray-500'>Precio ML</p>
+							<p className='text-2xl font-bold text-gray-900'>{formatPriceCurrency(preview.price, preview.currency)}</p>
+							<p className='text-[11px] text-gray-500'>
+								{preview.mode === 'profit' ? 'Ganancia objetivo' : 'Recargo'} {pct(preview.pct)} · dólar {previewFx.toFixed(2)}
+							</p>
+						</div>
+						<BreakdownTable b={preview.breakdown} currency={preview.currency} fx={previewFx} />
+					</div>
+				)}
+				<p className='mt-2 text-[11px] text-gray-500'>
+					Poné el costo de CDR y la comisión de ML (la de cada producto real la trae el sistema solo). Envío vacío = el de respaldo.
+				</p>
+			</div>
+
+			{/* Simulación */}
+			{simulation && <SimulationReport s={simulation} onClose={() => setSimulation(null)} />}
+
+			<div className='flex flex-wrap items-center gap-3 pt-1'>
+				<button
+					onClick={() => simulate()}
+					disabled={simulating}
+					className='px-4 py-2 bg-blue-600 text-white rounded-md text-sm disabled:opacity-50'
+					title='Calcula con estos valores (sin guardar) cuánto cambiaría cada publicación'
+				>
+					{simulating ? 'Simulando...' : 'Simular sobre mis publicaciones'}
+				</button>
+				<span className='text-xs text-gray-500'>No guarda nada ni toca Mercado Libre.</span>
+			</div>
+			<details className='rounded-lg border border-gray-200 p-4'>
+				<summary className='cursor-pointer text-sm font-semibold text-gray-700'>Opciones avanzadas (respaldos, cargo fijo, IVA, excepciones por categoría)</summary>
+				<div className='mt-4 space-y-5'>
+			<div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
+				<div>
+					<label className='block text-sm font-medium mb-1'>IVA (%)</label>
+					<NumInput className='border rounded px-3 py-2 w-full' value={cfg.iva_percent} onChange={n => setCfg(c => ({ ...c, iva_percent: n }))} />
+				</div>
+				<div>
+					<label className='block text-sm font-medium mb-1'>Umbral USD (precio en USD por encima)</label>
+					<NumInput className='border rounded px-3 py-2 w-full' value={cfg.usd_threshold} onChange={n => setCfg(c => ({ ...c, usd_threshold: n }))} />
+				</div>
 			</div>
 
 			{/* Costos de ML (modo ganancia) */}
@@ -334,68 +387,8 @@ export const MlProfitPricingSection = () => {
 				onRemove={id => removeOverride('subcategory', id)}
 			/>
 
-			{/* Vista previa */}
-			<div className='rounded-lg border border-blue-200 bg-blue-50/50 p-4'>
-				<h3 className='text-sm font-semibold mb-2'>Vista previa</h3>
-				<div className='flex flex-wrap items-end gap-3'>
-					<label className='flex flex-col gap-1 text-xs text-gray-500'>
-						Costo USD (sin IVA)
-						<input type='number' value={previewCost} onChange={e => setPreviewCost(e.target.value)} className='w-28 rounded border border-gray-200 px-2 py-1.5 text-sm' />
-					</label>
-					<label className='flex flex-col gap-1 text-xs text-gray-500'>
-						Categoría
-						<select value={previewCat} onChange={e => { setPreviewCat(e.target.value); setPreviewSub(''); }} className='rounded border border-gray-200 px-2 py-1.5 text-sm'>
-							<option value=''>(ninguna)</option>
-							{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-						</select>
-					</label>
-					<label className='flex flex-col gap-1 text-xs text-gray-500'>
-						Subcategoría
-						<select value={previewSub} onChange={e => setPreviewSub(e.target.value)} className='rounded border border-gray-200 px-2 py-1.5 text-sm max-w-[220px]'>
-							<option value=''>(ninguna)</option>
-							{subcategories.filter(s => !previewCat || s.category_id === previewCat).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-						</select>
-					</label>
-					<label className='flex flex-col gap-1 text-xs text-gray-500'>
-						Comisión %
-						<input type='number' value={previewCommission} placeholder={String(profit.fallback_commission_pct)} onChange={e => setPreviewCommission(e.target.value)} className='w-20 rounded border border-gray-200 px-2 py-1.5 text-sm' />
-					</label>
-					<label className='flex flex-col gap-1 text-xs text-gray-500'>
-						Envío $
-						<input type='number' value={previewShipping} placeholder={String(profit.fallback_shipping_uyu)} onChange={e => setPreviewShipping(e.target.value)} className='w-20 rounded border border-gray-200 px-2 py-1.5 text-sm' />
-					</label>
 				</div>
-				{preview && (
-					<div className='mt-3 grid gap-3 sm:grid-cols-[auto,1fr]'>
-						<div>
-							<p className='text-xs text-gray-500'>Precio ML</p>
-							<p className='text-2xl font-bold text-gray-900'>{formatPriceCurrency(preview.price, preview.currency)}</p>
-							<p className='text-[11px] text-gray-500'>
-								{preview.mode === 'profit' ? 'Ganancia objetivo' : 'Recargo'} {pct(preview.pct)} · dólar {previewFx.toFixed(2)}
-							</p>
-						</div>
-						<BreakdownTable b={preview.breakdown} currency={preview.currency} fx={previewFx} />
-					</div>
-				)}
-				<p className='mt-2 text-[11px] text-gray-500'>
-					Comisión y envío vacíos = valores de respaldo. En cada publicación real se usan los que devolvió ML.
-				</p>
-			</div>
-
-			{/* Simulación */}
-			{simulation && <SimulationReport s={simulation} onClose={() => setSimulation(null)} />}
-
-			<div className='flex flex-wrap items-center gap-3 pt-1'>
-				<button
-					onClick={() => simulate()}
-					disabled={simulating}
-					className='px-4 py-2 bg-blue-600 text-white rounded-md text-sm disabled:opacity-50'
-					title='Calcula con estos valores (sin guardar) cuánto cambiaría cada publicación'
-				>
-					{simulating ? 'Simulando...' : 'Simular sobre mis publicaciones'}
-				</button>
-				<span className='text-xs text-gray-500'>No guarda nada ni toca Mercado Libre.</span>
-			</div>
+			</details>
 		</section>
 	);
 };
