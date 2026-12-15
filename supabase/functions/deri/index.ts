@@ -57,6 +57,8 @@ interface Config {
 	service_type_id: string | null;
 	shipment_type_id: string | null;
 	package: { width: number; height: number; length: number; weight: number };
+	/** Tamaño de paquete de Deri elegido en el panel. Si está, se manda por id (no por medidas). */
+	package_size_id: string | null;
 	delivery_days: number;
 	notify_customer: boolean;
 	max_per_run: number;
@@ -69,10 +71,35 @@ const DEFAULTS: Config = {
 	service_type_id: null,
 	shipment_type_id: null,
 	package: { width: 30, height: 20, length: 20, weight: 2 },
+	package_size_id: null,
 	delivery_days: 3,
 	notify_customer: true,
 	max_per_run: 20,
 };
+
+// Si Deri no encuentra un tamaño para las medidas ("No se encontró un packageSize
+// adecuado"), se elige uno de su lista: el más chico donde entra el paquete, y si no
+// entra en ninguno, el más grande. Devuelve el id o null si no hay lista.
+async function pickPackageSizeId(dims: Config['package']): Promise<{ id: string; name: string } | null> {
+	const r = await deri('GET', '/packages_sizes').catch(() => null);
+	const list = (Array.isArray(r) ? r : r?.data ?? []) as any[];
+	if (!list.length) return null;
+	const sortDims = (a: number[]) => a.map(n => Number(n) || 0).sort((x, y) => y - x);
+	const want = sortDims([dims.length, dims.width, dims.height]);
+	const vol = (s: any) => (Number(s.length) || 0) * (Number(s.width) || 0) * (Number(s.height) || 0);
+	const fits = list.filter(s => {
+		// Algunos operadores sólo cargan largo máximo + peso (ancho/alto null): ahí se
+		// compara el lado más largo del paquete contra ese largo.
+		const have = sortDims([s.length, s.width, s.height]);
+		const dimsOk = have.every(n => n > 0)
+			? want.every((n, i) => n <= have[i])
+			: have[0] > 0 ? want[0] <= have[0] : true;
+		const wOk = s.weight == null || Number(dims.weight) <= Number(s.weight);
+		return dimsOk && wOk;
+	}).sort((a, b) => vol(a) - vol(b) || (Number(a.weight) || 0) - (Number(b.weight) || 0));
+	const pick = fits[0] ?? [...list].sort((a, b) => vol(b) - vol(a) || (Number(b.weight) || 0) - (Number(a.weight) || 0))[0];
+	return pick?.id ? { id: String(pick.id), name: String(pick.name ?? '') } : null;
+}
 
 async function getConfig(): Promise<Config> {
 	const { data } = await admin.from('app_settings').select('value').eq('key', 'deri_config').maybeSingle();
@@ -284,7 +311,7 @@ async function buildPayload(o: any, cfg: Config) {
 			zipCode: addr.postal_code || undefined,
 			comment: addr.address_line2 ? `Apto/referencia: ${addr.address_line2}` : undefined,
 		},
-		packages: [{ quantity: 1, packageSize: { dimensions: cfg.package } }],
+		packages: [{ quantity: 1, packageSize: cfg.package_size_id ? { id: cfg.package_size_id } : { dimensions: cfg.package } }],
 		productsTotalPrice: { amount: Math.max(0, productsTotal), currency: 'USD' },
 		products,
 	};
@@ -366,6 +393,12 @@ async function createShipment(orderId: number, cfg: Config, { manual = false } =
 				const found = (list?.items ?? []).find((x: any) => x.externalId === `RF-${orderId}`) ?? (list?.items ?? [])[0];
 				if (!found?.id) throw e;
 				d = await deri('GET', `/orders/${encodeURIComponent(found.id)}`);
+			} else if (e instanceof DeriError && /packageSize/i.test(e.message) && !cfg.package_size_id) {
+				// Las medidas no calzan con ningún tamaño del operador: elegimos uno de su lista.
+				const pick = await pickPackageSizeId(cfg.package);
+				if (!pick) throw e;
+				payload.packages = [{ quantity: 1, packageSize: { id: pick.id } }];
+				d = await deri('POST', '/orders', payload);
 			} else throw e;
 		}
 		const sh = { ...shipmentFromDeri(d), state: 'created', attempts, last_error: null, last_attempt_at: new Date().toISOString() };
@@ -504,7 +537,8 @@ Deno.serve(async req => {
 				return json({ ok: true, type, url: typeof d === 'string' ? d : d?.url ?? null, content: typeof d === 'string' ? d : null });
 			}
 			case 'catalog': {
-				if (who !== 'admin') return json({ error: 'Sólo admin' }, 403);
+				// Sólo lectura: también lo puede pedir el servicio (diagnóstico).
+				if (who !== 'admin' && who !== 'service') return json({ error: 'Sólo admin' }, 403);
 				const webhook_url = WEBHOOK_TOKEN ? `${SUPABASE_URL}/functions/v1/deri-webhook?t=${WEBHOOK_TOKEN}` : null;
 				if (!DERI_API_KEY) return json({ ok: false, connected: false, error: 'Falta cargar la clave de Deri (DERI_API_KEY)', webhook_url });
 				const [settings, services, shipments, sizes] = await Promise.all([

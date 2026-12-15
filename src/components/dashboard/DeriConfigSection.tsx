@@ -187,6 +187,26 @@ export const DeriConfigSection = () => {
 			</div>
 
 			<div>
+				<label className='mb-1 block text-sm font-medium text-ink-700'>Tamaño de paquete de Gestión Post</label>
+				<select
+					className={input}
+					value={cfg.package_size_id ?? ''}
+					onChange={e => set('package_size_id', e.target.value || null)}
+				>
+					<option value=''>Automático según las medidas de abajo</option>
+					{(cat?.package_sizes ?? []).map(s => (
+						<option key={s.id} value={s.id}>
+							{s.name}
+							{s.description ? ` — ${s.description}` : ''}
+						</option>
+					))}
+				</select>
+				<p className='mt-1 text-xs text-ink-500'>
+					Si las medidas no coinciden con ningún tamaño de Gestión Post, el sistema elige solo el más chico donde entra el paquete.
+				</p>
+			</div>
+
+			<div>
 				<p className='mb-1 text-sm font-medium text-ink-700'>Paquete por defecto</p>
 				<div className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
 					{(

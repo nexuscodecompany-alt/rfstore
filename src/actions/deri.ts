@@ -9,6 +9,8 @@ export interface DeriConfig {
 	service_type_id: string | null;
 	shipment_type_id: string | null;
 	package: { width: number; height: number; length: number; weight: number };
+	/** Tamaño de paquete de Deri. Si está elegido se usa ese; si no, se mandan las medidas. */
+	package_size_id: string | null;
 	delivery_days: number;
 	notify_customer: boolean;
 	max_per_run: number;
@@ -22,6 +24,7 @@ export const DEFAULT_DERI_CONFIG: DeriConfig = {
 	service_type_id: null,
 	shipment_type_id: null,
 	package: { width: 30, height: 20, length: 20, weight: 2 },
+	package_size_id: null,
 	delivery_days: 3,
 	notify_customer: true,
 	max_per_run: 20,
