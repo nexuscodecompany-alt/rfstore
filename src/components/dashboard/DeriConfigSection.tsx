@@ -193,7 +193,7 @@ export const DeriConfigSection = () => {
 					value={cfg.package_size_id ?? ''}
 					onChange={e => set('package_size_id', e.target.value || null)}
 				>
-					<option value=''>Automático según las medidas de abajo</option>
+					<option value=''>Automático según los productos de la orden</option>
 					{(cat?.package_sizes ?? []).map(s => (
 						<option key={s.id} value={s.id}>
 							{s.name}
@@ -202,7 +202,7 @@ export const DeriConfigSection = () => {
 					))}
 				</select>
 				<p className='mt-1 text-xs text-ink-500'>
-					Si las medidas no coinciden con ningún tamaño de Gestión Post, el sistema elige solo el más chico donde entra el paquete.
+					En automático se suma el peso de los productos y se toma el lado más largo (datos de CDR) y se elige el tamaño más chico donde entra. Lo que no tiene peso ni medidas cuenta como el paquete por defecto de abajo.
 				</p>
 			</div>
 

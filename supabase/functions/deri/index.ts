@@ -101,6 +101,27 @@ async function pickPackageSizeId(dims: Config['package']): Promise<{ id: string;
 	return pick?.id ? { id: String(pick.id), name: String(pick.name ?? '') } : null;
 }
 
+// Peso total y lado más largo de lo que va en la caja. Las medidas de CDR son del
+// PRODUCTO: un cable de 10 m figura con 1000 cm de largo pero viaja enrollado, así que
+// en los productos "finos" (los dos lados chicos < 5 cm) no se usa el largo.
+function orderPackage(items: any[], def: Config['package']): { weight: number; longest: number } {
+	let weight = 0;
+	let longest = 0;
+	const defLongest = Math.max(def.length, def.width, def.height);
+	for (const it of items) {
+		const p = it.variants?.products ?? {};
+		const qty = Math.max(1, Number(it.quantity) || 1);
+		const g = Number(p.cdr_peso_gramos) || 0;
+		weight += (g > 0 ? g / 1000 : def.weight) * qty;
+		const d = [p.cdr_alto_cm, p.cdr_ancho_cm, p.cdr_profundidad_cm].map(n => Number(n) || 0).sort((a, b) => b - a);
+		const linear = d[0] > 0 && d[1] < 5 && d[2] < 5;
+		const side = d[0] > 0 ? (linear ? 0 : d[0]) : (g > 0 ? 0 : defLongest);
+		longest = Math.max(longest, side);
+	}
+	if (items.length === 0) return { weight: def.weight, longest: defLongest };
+	return { weight: Number(weight.toFixed(2)), longest };
+}
+
 async function getConfig(): Promise<Config> {
 	const { data } = await admin.from('app_settings').select('value').eq('key', 'deri_config').maybeSingle();
 	const v = (data?.value ?? {}) as Partial<Config>;
@@ -279,7 +300,7 @@ async function buildPayload(o: any, cfg: Config) {
 	const { street, number } = splitStreet(addr.address_line1);
 
 	const { data: items } = await admin.from('order_items')
-		.select('quantity, price, variant_id, variants(products(name, external_code))')
+		.select('quantity, price, variant_id, variants(products(name, external_code, cdr_peso_gramos, cdr_alto_cm, cdr_ancho_cm, cdr_profundidad_cm))')
 		.eq('order_id', o.id);
 	const products = ((items ?? []) as any[]).map(it => {
 		const p = it.variants?.products ?? {};
@@ -292,6 +313,16 @@ async function buildPayload(o: any, cfg: Config) {
 		};
 	});
 	const productsTotal = Number((Number(o.total_amount) - Number(o.shipping_cost_usd || 0)).toFixed(2));
+
+	// Paquete armado con los productos de la orden (peso y medidas de CDR). Lo que no
+	// tiene datos cuenta con el paquete por defecto del panel.
+	const pkg = orderPackage((items ?? []) as any[], cfg.package);
+	let packageSize: Record<string, unknown>;
+	if (cfg.package_size_id) packageSize = { id: cfg.package_size_id }; // fijo elegido en el panel
+	else {
+		const pick = await pickPackageSizeId({ length: pkg.longest, width: 0, height: 0, weight: pkg.weight });
+		packageSize = pick ? { id: pick.id } : { dimensions: cfg.package };
+	}
 
 	const payload: Record<string, unknown> = {
 		externalId: `RF-${o.id}`,
@@ -311,7 +342,7 @@ async function buildPayload(o: any, cfg: Config) {
 			zipCode: addr.postal_code || undefined,
 			comment: addr.address_line2 ? `Apto/referencia: ${addr.address_line2}` : undefined,
 		},
-		packages: [{ quantity: 1, packageSize: cfg.package_size_id ? { id: cfg.package_size_id } : { dimensions: cfg.package } }],
+		packages: [{ quantity: 1, packageSize }],
 		productsTotalPrice: { amount: Math.max(0, productsTotal), currency: 'USD' },
 		products,
 	};
