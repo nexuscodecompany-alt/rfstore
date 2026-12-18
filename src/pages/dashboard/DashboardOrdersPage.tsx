@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { HiOutlinePlus } from 'react-icons/hi2';
+import { HiOutlineArrowDownTray, HiOutlinePlus } from 'react-icons/hi2';
+import toast from 'react-hot-toast';
+import { exportSalesMonth } from '../../actions/salesExport';
 import { TableOrdersAdmin, ManualSaleModal } from '../../components/dashboard';
 import { Loader } from '../../components/shared/Loader';
 import { useAllOrders, useSaleConcepts } from '../../hooks';
@@ -12,6 +14,22 @@ export const DashboardOrdersPage = () => {
 	// Modal de venta manual: null = cerrado; 'new' = crear; número = ver/eliminar.
 	const [modal, setModal] = useState<'new' | number | null>(null);
 	const [filterConcept, setFilterConcept] = useState('');
+	// Exportar ventas: mes elegido (por defecto, el actual en hora de Uruguay).
+	const [exportMonth, setExportMonth] = useState(() =>
+		new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 7)
+	);
+	const [exporting, setExporting] = useState(false);
+	const onExport = async () => {
+		setExporting(true);
+		try {
+			const n = await exportSalesMonth(exportMonth);
+			toast.success(`${n} venta${n === 1 ? '' : 's'} exportada${n === 1 ? '' : 's'}`);
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : String(e));
+		} finally {
+			setExporting(false);
+		}
+	};
 
 	if (isLoading || !data) return <Loader />;
 
@@ -69,6 +87,23 @@ export const DashboardOrdersPage = () => {
 							))}
 						</select>
 					)}
+					<div className='flex items-center gap-1 rounded-full border border-ink-300 bg-white pl-3'>
+						<input
+							type='month'
+							value={exportMonth}
+							onChange={e => setExportMonth(e.target.value)}
+							className='bg-transparent py-1.5 text-sm text-ink-700 outline-none'
+							title='Mes a exportar'
+						/>
+						<button
+							onClick={onExport}
+							disabled={exporting || !exportMonth}
+							className='inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold text-ink-700 hover:bg-ink-50 disabled:opacity-50'
+							title='Descargar las ventas cobradas del mes en una planilla (se abre con Excel)'
+						>
+							<HiOutlineArrowDownTray size={18} /> {exporting ? 'Exportando…' : 'Exportar ventas'}
+						</button>
+					</div>
 					<button
 						onClick={() => setModal('new')}
 						className='inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700'

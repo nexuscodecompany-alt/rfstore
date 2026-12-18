@@ -80,7 +80,7 @@ export const DeriShipmentPanel = ({
 			) : !sh ? (
 				<p className='text-sm text-ink-500'>
 					{pagado
-						? 'Todavía no se creó el envío. Si la integración está prendida se crea sola en unos minutos; también podés crearlo ahora.'
+						? 'Todavía no se creó el envío. Si va por Gestión Post, generalo con el botón (en modo automático se crea solo en unos minutos).'
 						: 'Se crea cuando la orden esté pagada.'}
 				</p>
 			) : (

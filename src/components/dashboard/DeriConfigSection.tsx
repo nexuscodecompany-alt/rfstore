@@ -75,9 +75,9 @@ export const DeriConfigSection = () => {
 				<div>
 					<h2 className='text-lg font-bold text-ink-900'>Deri (Gestión Post)</h2>
 					<p className='max-w-2xl text-sm text-ink-500'>
-						Cada venta web pagada de las zonas elegidas se crea sola como envío en Deri. El estado se
-						actualiza solo, la etiqueta se imprime desde la orden y al cliente le llega el link de
-						seguimiento por mail.
+						Las ventas web pagadas de las zonas elegidas se mandan como envío a Deri (solas o con el
+						botón de cada orden, según el modo). El estado se actualiza solo, la etiqueta se imprime
+						desde la orden y al cliente le llega el link de seguimiento por mail.
 					</p>
 				</div>
 				<label className='flex cursor-pointer items-center gap-2 text-sm font-semibold'>
@@ -88,6 +88,38 @@ export const DeriConfigSection = () => {
 						className='h-5 w-5 accent-brand-600'
 					/>
 					{cfg.enabled ? 'Prendida' : 'Apagada'}
+				</label>
+			</div>
+
+			{/* Modo: automático o a demanda */}
+			<div className='flex flex-col gap-2 rounded-xl border border-ink-200 p-3 text-sm sm:flex-row sm:gap-6'>
+				<label className='flex cursor-pointer items-start gap-2'>
+					<input
+						type='radio'
+						name='deri-mode'
+						className='mt-1 accent-brand-600'
+						checked={cfg.auto_create !== false}
+						onChange={() => set('auto_create', true)}
+					/>
+					<span>
+						<b>Automático</b>
+						<span className='block text-xs text-ink-500'>Cada venta cobrada se crea sola en Deri.</span>
+					</span>
+				</label>
+				<label className='flex cursor-pointer items-start gap-2'>
+					<input
+						type='radio'
+						name='deri-mode'
+						className='mt-1 accent-brand-600'
+						checked={cfg.auto_create === false}
+						onChange={() => set('auto_create', false)}
+					/>
+					<span>
+						<b>A demanda</b>
+						<span className='block text-xs text-ink-500'>
+							Sólo se crea cuando tocás "Crear envío en Deri" en la orden.
+						</span>
+					</span>
 				</label>
 			</div>
 

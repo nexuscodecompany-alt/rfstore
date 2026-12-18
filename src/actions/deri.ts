@@ -3,6 +3,8 @@ import { supabase } from '../supabase/client';
 /** Integración con Deri (Gestión Post). La API key vive en los secrets de Supabase. */
 export interface DeriConfig {
 	enabled: boolean;
+	/** true = se crean solos; false = a demanda, con el botón de cada orden. */
+	auto_create: boolean;
 	zones: string[];
 	start_from: string | null;
 	is_prepared: boolean;
@@ -18,6 +20,7 @@ export interface DeriConfig {
 
 export const DEFAULT_DERI_CONFIG: DeriConfig = {
 	enabled: false,
+	auto_create: true,
 	zones: ['montevideo', 'canelones'],
 	start_from: null,
 	is_prepared: false,

@@ -5,7 +5,12 @@
 //
 // Acciones (body { action, ... }):
 //   tick                 -> (cron / admin) crea en Deri las órdenes web pagadas que
-//                           faltan y repasa el estado de los envíos abiertos.
+//                           faltan (sólo si auto_create) y repasa el estado de los
+//                           envíos abiertos.
+//
+// v9 (2026-12-18): auto_create. Con auto_create=false ("a demanda", pedido de RF:
+// hay envíos que no van por Gestión Post) el cron NO crea envíos: se generan con el
+// botón "Crear envío en Deri" de cada orden. El repaso de estados sigue igual.
 //   create   {order_id}  -> (admin) crea / reintenta el envío de una orden.
 //   refresh  {order_id}  -> (admin) trae el estado actual desde Deri.
 //   prepare  {order_id}  -> (admin) "Marcar preparado" en Deri.
@@ -51,6 +56,8 @@ const FINALES = new Set(['FINISHED', 'CANCELLED', 'UNDELIVERED']);
 
 interface Config {
 	enabled: boolean;
+	/** true = el cron crea solo los envíos; false = sólo con el botón de la orden. */
+	auto_create: boolean;
 	zones: string[];
 	start_from: string | null;
 	is_prepared: boolean;
@@ -65,6 +72,7 @@ interface Config {
 }
 const DEFAULTS: Config = {
 	enabled: false,
+	auto_create: true,
 	zones: ['montevideo', 'canelones'],
 	start_from: null,
 	is_prepared: false,
@@ -458,33 +466,36 @@ async function tick(cfg: Config) {
 	if (!cfg.enabled || !DERI_API_KEY) return { ...out, skipped: true };
 
 	// 1) Órdenes web pagadas, de las zonas elegidas, desde start_from, sin envío creado.
-	let q = admin.from('orders')
-		.select('id, paid_at, status, deri_shipments(state, attempts, last_attempt_at)')
-		.eq('channel', 'web').eq('payment_status', 'paid')
-		.in('shipping_zone', cfg.zones.length ? cfg.zones : ['__none__'])
-		.order('paid_at', { ascending: true }).limit(200);
-	if (cfg.start_from) q = q.gte('paid_at', cfg.start_from);
-	else return { ...out, skipped: true, reason: 'sin start_from' };
-	const { data: orders, error } = await q;
-	if (error) throw new Error(error.message);
+	//    Con auto_create apagado ("a demanda") se saltea: sólo se crean desde la orden.
+	if (cfg.auto_create !== false) {
+		let q = admin.from('orders')
+			.select('id, paid_at, status, deri_shipments(state, attempts, last_attempt_at)')
+			.eq('channel', 'web').eq('payment_status', 'paid')
+			.in('shipping_zone', cfg.zones.length ? cfg.zones : ['__none__'])
+			.order('paid_at', { ascending: true }).limit(200);
+		if (cfg.start_from) q = q.gte('paid_at', cfg.start_from);
+		else return { ...out, skipped: true, reason: 'sin start_from' };
+		const { data: orders, error } = await q;
+		if (error) throw new Error(error.message);
 
-	let hechos = 0;
-	for (const o of (orders ?? []) as any[]) {
-		if (hechos >= cfg.max_per_run) break;
-		if (/cancel|rechaz|expir/i.test(String(o.status ?? ''))) continue;
-		const sh = Array.isArray(o.deri_shipments) ? o.deri_shipments[0] : o.deri_shipments;
-		if (sh?.state === 'created' || sh?.state === 'cancelled') continue;
-		// Reintentos: hasta 6, esperando 10 min, 20, 40... entre uno y otro.
-		if (sh?.state === 'failed') {
-			const a = Number(sh.attempts ?? 0);
-			if (a >= 6) continue;
-			const espera = 10 * 60_000 * 2 ** Math.max(0, a - 1);
-			if (sh.last_attempt_at && Date.now() - new Date(sh.last_attempt_at).getTime() < espera) continue;
+		let hechos = 0;
+		for (const o of (orders ?? []) as any[]) {
+			if (hechos >= cfg.max_per_run) break;
+			if (/cancel|rechaz|expir/i.test(String(o.status ?? ''))) continue;
+			const sh = Array.isArray(o.deri_shipments) ? o.deri_shipments[0] : o.deri_shipments;
+			if (sh?.state === 'created' || sh?.state === 'cancelled') continue;
+			// Reintentos: hasta 6, esperando 10 min, 20, 40... entre uno y otro.
+			if (sh?.state === 'failed') {
+				const a = Number(sh.attempts ?? 0);
+				if (a >= 6) continue;
+				const espera = 10 * 60_000 * 2 ** Math.max(0, a - 1);
+				if (sh.last_attempt_at && Date.now() - new Date(sh.last_attempt_at).getTime() < espera) continue;
+			}
+			hechos++;
+			const r = await createShipment(o.id, cfg);
+			if (r.ok) out.created++;
+			else { out.failed++; out.errors.push(`#${o.id}: ${r.error}`); }
 		}
-		hechos++;
-		const r = await createShipment(o.id, cfg);
-		if (r.ok) out.created++;
-		else { out.failed++; out.errors.push(`#${o.id}: ${r.error}`); }
 	}
 
 	// 2) Repaso de estados (por si se perdió algún webhook): abiertos sin mirar hace 3 h.
