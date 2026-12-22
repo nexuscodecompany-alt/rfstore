@@ -174,8 +174,13 @@ export const EmpresasPage = () => {
 							</label>
 						</div>
 						<label className='block'>
-							<span className='mb-1 block text-sm font-medium text-ink-700'>Email o teléfono</span>
-							<input name='contacto' required className={input} />
+							<span className='mb-1 block text-sm font-medium text-ink-700'>Email</span>
+							<input name='email' type='email' required autoComplete='email' className={input} />
+						</label>
+						<ValidationError field='email' prefix='Email' errors={state.errors} className='text-sm text-rose-600' />
+						<label className='block'>
+							<span className='mb-1 block text-sm font-medium text-ink-700'>Teléfono</span>
+							<input name='telefono' type='tel' required autoComplete='tel' inputMode='tel' className={input} />
 						</label>
 						<label className='block'>
 							<span className='mb-1 block text-sm font-medium text-ink-700'>¿Qué necesitás?</span>
