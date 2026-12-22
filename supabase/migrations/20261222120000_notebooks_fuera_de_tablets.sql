@@ -2,10 +2,11 @@
 --
 -- 25 productos "Notebook ..." de CDR (cdr_categoria "Notebook PC Tablet >>
 -- Equipos Nuevos >> Notebooks") quedaron con categoría/subcategoría Tablets:
--- el mapeo automático de CDR (cdr_category_map) los manda ahí, probablemente
--- porque la ruta de CDR empieza con "Notebook PC Tablet".
+-- el mapeo de CDR (cdr_category_map) tenía esa ruta apuntando a Tablets
+-- (origen manual). Y "Equipos Recertificados >> Notebooks" apuntaba a
+-- Periféricos > HUB USB, con 6 notebooks/Chromebook recertificadas ahí.
 --
--- 1) Se mueven a Notebooks > Notebooks.
+-- 1) Se mueven a Notebooks > Notebooks y se corrige el mapeo.
 -- 2) Guarda: trigger BEFORE INSERT/UPDATE que, si un producto cuyo nombre
 --    empieza con "Notebook" queda en Tablets, lo pasa a Notebooks. Se llama
 --    "zz_..." para correr DESPUÉS del trigger del mapeo (los BEFORE triggers
@@ -22,10 +23,21 @@ begin
   update public.products
      set category_id = v_nb_cat,
          subcategory_id = v_nb_sub
-   where category_id = v_tablets_cat
-     and name ~* '^\s*notebook\M';
+   where category_id is distinct from v_nb_cat
+     and name ~* '^\s*(notebook|chromebook)\M'
+     and (category_id = v_tablets_cat or cdr_categoria ilike '%>> Notebooks');
   get diagnostics v_count = row_count;
   raise notice 'Notebooks movidas de Tablets a Notebooks: %', v_count;
+
+  -- Causa: el mapeo tenía "Equipos Nuevos >> Notebooks" -> Tablets y
+  -- "Equipos Recertificados >> Notebooks" -> Periféricos > HUB USB (ambos manual).
+  update public.cdr_category_map
+     set category_id = v_nb_cat,
+         subcategory_id = v_nb_sub,
+         updated_at = now()
+   where cdr_categoria in (
+           'Notebook PC Tablet >> Equipos Nuevos >> Notebooks',
+           'Notebook PC Tablet >> Equipos Recertificados >> Notebooks');
 end $$;
 
 create or replace function public.trg_products_notebook_not_tablet()
@@ -35,7 +47,7 @@ set search_path to 'public'
 as $$
 begin
   if new.category_id = '5579bb72-2c66-43c1-98cd-64d5aea7aab5'::uuid
-     and new.name ~* '^\s*notebook\M' then
+     and new.name ~* '^\s*(notebook|chromebook)\M' then
     new.category_id := '53aed1dc-8fb4-400d-ac8e-631831961490'::uuid;
     new.subcategory_id := 'a55b55b6-aec6-4615-995c-26f49951648d'::uuid;
   end if;
