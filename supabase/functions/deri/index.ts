@@ -11,7 +11,11 @@
 // v9 (2026-12-18): auto_create. Con auto_create=false ("a demanda", pedido de RF:
 // hay envíos que no van por Gestión Post) el cron NO crea envíos: se generan con el
 // botón "Crear envío en Deri" de cada orden. El repaso de estados sigue igual.
-//   create   {order_id}  -> (admin) crea / reintenta el envío de una orden.
+//   create   {order_id, shipment_type_id?} -> (admin) crea / reintenta el envío de una
+//                           orden. Con shipment_type_id (Común / Express / Flash) se usa
+//                           la franja vigente de ese tipo; sin él, el tipo del panel.
+//   options  {order_id}  -> (admin) tipos de envío, precio y franjas disponibles para
+//                           la dirección de la orden. No crea nada.
 //   refresh  {order_id}  -> (admin) trae el estado actual desde Deri.
 //   prepare  {order_id}  -> (admin) "Marcar preparado" en Deri.
 //   cancel   {order_id}  -> (admin) cancela el envío en Deri.
@@ -378,6 +382,65 @@ async function buildPayload(o: any, cfg: Config) {
 	return JSON.parse(JSON.stringify(payload));
 }
 
+// ---------------------------------------------------------------- opciones de envío
+
+interface ShipOption {
+	id: string;
+	external_id: string | null;
+	name: string;
+	description: string | null;
+	price: { amount: number; currency: string } | null;
+	slots: { id: string; name: string | null; time: string | null; start: string | null; end: string | null; price: { amount: number; currency: string } | null }[];
+	slots_error: string | null;
+}
+
+const precio = (p: any) =>
+	p?.amount == null ? null : { amount: Number(p.amount), currency: String(p.currency?.id ?? p.currency ?? 'UYU') };
+
+/**
+ * Tipos de envío que el operador ofrece para ESTA dirección y paquete (cobertura y
+ * tarifa las decide Deri), con sus franjas de entrega. Sólo lectura: no crea nada.
+ */
+async function shippingOptions(cfg: Config, delivery: any, packages: unknown): Promise<ShipOption[]> {
+	if (!cfg.service_type_id) throw new Error('Elegí el tipo de servicio en Panel → Envíos → Deri');
+	const base = {
+		serviceType: { id: cfg.service_type_id },
+		delivery: JSON.parse(JSON.stringify({
+			state: delivery.state, city: delivery.city, street: delivery.street,
+			streetNumber: delivery.streetNumber, zipCode: delivery.zipCode,
+		})),
+		packages,
+	};
+	const rates = await deri('POST', '/available_shipment_types', base);
+	// Pick up (retiro en sucursal de Gestión Post) no se ofrece: el cliente pagó envío a domicilio.
+	const list = (Array.isArray(rates) ? rates : []).filter((r: any) => r?.shipmentType?.id && r.shipmentType.externalId !== 'PICK_UP');
+	return await Promise.all(list.map(async (r: any): Promise<ShipOption> => {
+		let slots: any[] = [];
+		let slots_error: string | null = null;
+		if (r.hasTimeSlots !== false) {
+			try {
+				const d = await deri('POST', '/shipment_types/time_slots', { ...base, shipmentType: { id: r.shipmentType.id } });
+				// Gestión Post marca TODAS sus franjas como type PICKUP: no filtrar por type.
+				slots = (Array.isArray(d) ? d : []).filter((x: any) => x?.id);
+			} catch (e) {
+				slots_error = e instanceof Error ? e.message : String(e);
+			}
+		}
+		return {
+			id: String(r.shipmentType.id),
+			external_id: r.shipmentType.externalId ?? null,
+			name: String(r.shipmentType.name ?? ''),
+			description: r.shipmentType.description ?? null,
+			price: precio(r.price),
+			slots: slots.map((x: any) => ({
+				id: String(x.id), name: x.name ?? null, time: x.timeDescription ?? null,
+				start: x.date?.start ?? null, end: x.date?.end ?? null, price: precio(x.price),
+			})),
+			slots_error,
+		};
+	}));
+}
+
 async function notifyCustomer(orderId: number, o: any, sh: Record<string, unknown>) {
 	const cust = Array.isArray(o.customers) ? o.customers[0] : o.customers;
 	const to = cust?.email;
@@ -409,7 +472,7 @@ async function notifyCustomer(orderId: number, o: any, sh: Record<string, unknow
 	}
 }
 
-async function createShipment(orderId: number, cfg: Config, { manual = false } = {}) {
+async function createShipment(orderId: number, cfg: Config, { manual = false, typeId = null as string | null } = {}) {
 	const o = await loadOrder(orderId);
 	if (!o) throw new Error('Orden no encontrada');
 	if (o.channel !== 'web' && !manual) throw new Error('Sólo se mandan las ventas web');
@@ -421,7 +484,18 @@ async function createShipment(orderId: number, cfg: Config, { manual = false } =
 
 	const attempts = Number(prev?.attempts ?? 0) + 1;
 	try {
-		const payload = await buildPayload(o, cfg);
+		const payload = await buildPayload(o, typeId ? { ...cfg, shipment_type_id: null } : cfg);
+		if (typeId) {
+			// Tipo elegido por el admin: se vuelve a consultar acá para usar una franja vigente
+			// y no crear un Express fuera de hora o de zona.
+			const opt = (await shippingOptions(cfg, payload.delivery, payload.packages)).find(x => x.id === typeId);
+			if (!opt) throw new Error('Ese tipo de envío no está disponible para la dirección de la orden');
+			payload.shipmentType = { id: opt.id };
+			const slot = opt.slots[0];
+			if (slot) payload.deliveryDate = { timeSlotId: slot.id };
+			// Sin franja, sólo Común puede ir con la ventana de días hábiles.
+			else if (opt.external_id !== 'COMMON') throw new Error(`${opt.name} no tiene horario disponible ahora${opt.slots_error ? ` (${opt.slots_error})` : ''}`);
+		}
 		let d: any;
 		try {
 			d = await deri('POST', '/orders', payload);
@@ -537,7 +611,10 @@ Deno.serve(async req => {
 				return json({ ok: true, ...(await tick(cfg)) });
 			case 'create': {
 				needOrder();
-				const r = await createShipment(orderId, cfg, { manual: true });
+				const r = await createShipment(orderId, cfg, {
+					manual: true,
+					typeId: body?.shipment_type_id ? String(body.shipment_type_id) : null,
+				});
 				return json(r, r.ok ? 200 : 400);
 			}
 			case 'preview': {
@@ -548,6 +625,21 @@ Deno.serve(async req => {
 				const payload = await buildPayload(o, { ...cfg, shipment_type_id: null });
 				if (cfg.shipment_type_id) payload.shipmentType = { id: cfg.shipment_type_id };
 				return json({ ok: true, has_api_key: !!DERI_API_KEY, base: DERI_BASE, payload });
+			}
+			case 'options': {
+				// Sólo lectura: tipos de envío, precio y franjas para la dirección de la orden
+				// (o para {state, city, street}, diagnóstico).
+				if (body?.state && body?.city && body?.street) {
+					const pick = await pickPackageSizeId(cfg.package);
+					const packages = [{ quantity: 1, packageSize: pick ? { id: pick.id } : { dimensions: cfg.package } }];
+					const delivery = { state: { name: String(body.state) }, city: { name: String(body.city) }, street: String(body.street), streetNumber: body.number ? String(body.number) : undefined };
+					return json({ ok: true, options: await shippingOptions(cfg, delivery, packages) });
+				}
+				needOrder();
+				const o = await loadOrder(orderId);
+				if (!o) throw new Error('Orden no encontrada');
+				const payload = await buildPayload(o, { ...cfg, shipment_type_id: null });
+				return json({ ok: true, default_id: cfg.shipment_type_id, options: await shippingOptions(cfg, payload.delivery, payload.packages) });
 			}
 			case 'refresh':
 				needOrder();

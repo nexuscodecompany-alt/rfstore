@@ -51,6 +51,28 @@ export interface DeriShipment {
 	customer_notified_at: string | null;
 }
 
+export interface DeriPrice {
+	amount: number;
+	currency: string;
+}
+
+/** Tipo de envío que Deri ofrece para la dirección de una orden, con su costo y franjas. */
+export interface DeriShipOption {
+	id: string;
+	external_id: string | null;
+	name: string;
+	description: string | null;
+	price: DeriPrice | null;
+	slots: { id: string; name: string | null; time: string | null; start: string | null; end: string | null; price: DeriPrice | null }[];
+	slots_error: string | null;
+}
+
+export interface DeriShipOptions {
+	ok: boolean;
+	default_id: string | null;
+	options: DeriShipOption[];
+}
+
 export interface DeriTracking {
 	tracking_url: string | null;
 	tracking_code: string | null;
