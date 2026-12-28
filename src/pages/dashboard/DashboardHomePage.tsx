@@ -11,7 +11,6 @@ import {
 	HiOutlineChevronRight,
 } from 'react-icons/hi2';
 import { useDashboardMetrics } from '../../hooks/dashboard/useDashboardMetrics';
-import { useUsdUyuRate } from '../../hooks';
 import { formatPrice, formatMoneyCur } from '../../helpers';
 import type { TopProduct, DashboardOverview } from '../../actions/dashboard';
 import { AbandonedCartsSection } from '../../components/dashboard/AbandonedCartsSection';
@@ -215,22 +214,15 @@ const NetProfitCard = ({
 	);
 };
 
-// Suma pesos + dólares en UN total (en pesos), convirtiendo los USD al dólar BROU
-// (fuente única de toda la web: edge function get-fx-rate).
-const CombinedTotalCard = ({
-	o,
-	rate,
-}: {
-	o: DashboardOverview;
-	rate: number;
-}) => {
+// Suma pesos + dólares en UN total (en pesos). Cada venta en USD va al dólar BROU del
+// día en que se hizo (orders.fx_rate_closed), así el total no se mueve con la cotización.
+const CombinedTotalCard = ({ o }: { o: DashboardOverview }) => {
 	const uyuNet =
 		o.uyu_revenue - o.uyu_cost - o.uyu_commission - o.uyu_shipping - o.uyu_other;
 	const usdNet =
 		o.usd_revenue - o.usd_cost - o.usd_commission - o.usd_shipping - o.usd_other;
-	const canConvert = rate > 0;
-	const totalNet = uyuNet + (canConvert ? usdNet * rate : 0);
-	const totalRev = o.uyu_revenue + (canConvert ? o.usd_revenue * rate : 0);
+	const totalNet = uyuNet + o.usd_net_uyu;
+	const totalRev = o.uyu_revenue + o.usd_revenue_uyu;
 	const pct = totalRev > 0 ? (totalNet / totalRev) * 100 : 0;
 	const hasUsd = o.usd_orders > 0;
 	return (
@@ -252,9 +244,9 @@ const CombinedTotalCard = ({
 			</p>
 			{hasUsd && (
 				<p className='mt-2 border-t border-white/20 pt-2 text-xs text-emerald-50'>
-					{canConvert
-						? `Incluye ${formatMoneyCur(usdNet, 'USD')} de ganancia en dólares, convertidos al dólar BROU de hoy ($U ${rate.toFixed(2)} por US$).`
-						: 'No se pudo traer el dólar BROU — mostrando solo pesos por ahora.'}
+					Incluye {formatMoneyCur(usdNet, 'USD')} de ganancia en dólares. Cada venta se convierte al dólar
+					BROU del día en que se hizo, así que el total no cambia con la cotización.
+					{o.usd_sin_cotizacion > 0 && ` Hay ${num(o.usd_sin_cotizacion)} sin cotización, que no se suman.`}
 				</p>
 			)}
 		</div>
@@ -427,10 +419,6 @@ export const DashboardHomePage = () => {
 	const { data, isLoading, isError, refetch, isFetching } =
 		useDashboardMetrics(range.from, range.to);
 
-	// Dólar BROU para combinar pesos + dólares en un solo total (en pesos).
-	const { data: fx } = useUsdUyuRate();
-	const usdRate = fx?.rate ?? 0;
-
 	const o = data?.overview;
 
 	// Conversión = de las órdenes que se generaron en el período, cuántas se
@@ -596,7 +584,7 @@ export const DashboardHomePage = () => {
 						</div>
 
 						{/* Total combinado (pesos + dólares al dólar BROU) */}
-						<CombinedTotalCard o={o} rate={usdRate} />
+						<CombinedTotalCard o={o} />
 
 						{/* Detalle por moneda real de venta */}
 						<div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>

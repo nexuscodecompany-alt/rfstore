@@ -43,6 +43,10 @@ export interface DashboardOverview {
 	usd_shipping: number;
 	usd_other: number;
 	usd_discount?: number; // cupones descontados (ya restados de usd_revenue)
+	// Ventas en USD pasadas a pesos con el dólar del día de CADA venta (no se mueven)
+	usd_revenue_uyu: number;
+	usd_net_uyu: number;
+	usd_sin_cotizacion: number;
 	// Corte por forma de pago (ingreso en USD interno)
 	payment_breakdown: PaymentBreakdownItem[];
 	orders_total: number;
